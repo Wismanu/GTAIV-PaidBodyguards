@@ -1,0 +1,14 @@
+# Backups locales
+*.bak*
+
+# Agenda personal generada en partida
+PaidBodyguards_Roster.ini
+
+# Binarios / compilaciones de prueba
+*.dll
+*.pdb
+*.log
+
+# Archivos propios de GTA IV / ScriptHookDotNet
+for Developers/
+_PUT .NET SCRIPTS HERE
