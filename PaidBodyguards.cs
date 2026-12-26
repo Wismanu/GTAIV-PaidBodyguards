@@ -821,6 +821,9 @@ namespace PaidBodyguardsMod {
         private double defensiveRefreshElapsedMs = 0.0;
         private Random rng = new Random();
         private string rosterPath = "";
+        private string rosterSlotsDir = "";
+        private string activeRosterSlot = "Default";
+        private bool slotAutoMatchedForLoad = false;
 
         // Field medic state
         private HealStage healStage = HealStage.None;
@@ -1160,6 +1163,7 @@ namespace PaidBodyguardsMod {
         public PaidBodyguards() {
             try {
                 rosterPath = Path.Combine(Game.InstallFolder, "scripts\\PaidBodyguards_Roster.ini");
+                rosterSlotsDir = Path.Combine(Game.InstallFolder, "scripts\\PaidBodyguards_Slots");
                 LoadConfig();
                 InitTierSkins();
                 InitFixerZones();
@@ -1472,12 +1476,18 @@ namespace PaidBodyguardsMod {
 
                 if (!Player.isPlaying || !Exists(Player.Character)) {
                     isPlayerReady = false;
+                    slotAutoMatchedForLoad = false;
                     if (menuOpen) CloseMenu();
                     lastObservedMoney = -1;
                     economyWarmupMs = 0.0;
                     return;
                 }
                 isPlayerReady = true;
+
+                if (enablePersistence && !slotAutoMatchedForLoad && economyWarmupMs >= 1500.0) {
+                    slotAutoMatchedForLoad = true;
+                    TryAutoSelectRosterSlotByFingerprint();
+                }
 
                 try {
                     isGamePaused = GTA.Native.Function.Call<bool>("IS_PAUSE_MENU_ACTIVE");
@@ -1676,6 +1686,10 @@ namespace PaidBodyguardsMod {
                             RefreshMenuEntryInfo();
                         } else if (menuView == "fixer_main") {
                             CloseMenu();
+                        } else if (menuView == "agenda_slots") {
+                            menuView = "agenda";
+                            menuSelectedIndex = 0;
+                            RefreshMenuEntryInfo();
                         } else if (menuView == "controles" || menuView == "estado" || menuView == "caidos") {
                             menuView = "info";
                             menuSelectedIndex = 0;
@@ -3301,6 +3315,7 @@ namespace PaidBodyguardsMod {
 
                 string title = "PAID BODYGUARDS";
                 if (menuView == "agenda") title = L("PAID BODYGUARDS - AGENDA", "PAID BODYGUARDS - ROSTER");
+                else if (menuView == "agenda_slots") title = L("PAID BODYGUARDS - RANURAS DE GUARDADO", "PAID BODYGUARDS - SAVE SLOTS");
                 else if (menuView == "acciones") title = L("PAID BODYGUARDS - ORDENES Y COMBATE", "PAID BODYGUARDS - ORDERS & COMBAT");
                 else if (menuView == "vehiculos") title = L("PAID BODYGUARDS - VEHICULOS", "PAID BODYGUARDS - VEHICLES");
                 else if (menuView == "ajustes") title = L("PAID BODYGUARDS - AJUSTES DEL MOD", "PAID BODYGUARDS - MOD SETTINGS");
@@ -3404,6 +3419,8 @@ namespace PaidBodyguardsMod {
             menuEntries.Clear();
             if (menuView == "agenda") {
                 BuildAgendaMenuEntries();
+            } else if (menuView == "agenda_slots") {
+                BuildAgendaSlotsMenuEntries();
             } else if (menuView == "acciones") {
                 BuildAccionesMenuEntries();
             } else if (menuView == "vehiculos") {
@@ -3490,6 +3507,7 @@ namespace PaidBodyguardsMod {
         private void BuildAgendaMenuEntries() {
             List<GuardContact> res = GetReserveContacts();
             AddMenuEntry(L("< Volver", "< Back"), L("Volver al menu principal (Esc/Backspace).", "Return to main menu (Esc/Backspace)."), true, () => NavigateMenuTo("main"));
+            AddMenuEntry(L("Ranura de guardado: ", "Save slot: ") + activeRosterSlot, L("Cada ranura de GTA IV (SGTA4xx) guarda su propia agenda independiente.\nPulsa Enter para cambiar manualmente a la agenda de otra ranura guardada.", "Each GTA IV save slot (SGTA4xx) stores its own independent roster.\nPress Enter to manually switch to another saved slot's roster."), true, () => NavigateMenuTo("agenda_slots"), System.Drawing.Color.FromArgb(255, 160, 235, 255));
 
             if (res.Count == 0) {
                 AddMenuEntry(L("(Agenda vacia)", "(Roster empty)"), L("No hay contactos en reserva. Los guardias despedidos/sobrevivientes aparecen aqui.", "No reserve contacts. Dismissed/surviving guards appear here."), false, null);
@@ -4273,7 +4291,7 @@ namespace PaidBodyguardsMod {
 
             GuardContact contact = new GuardContact();
             contact.Id = nextContactId++;
-            contact.Name = GenerateUniqueName(skin.IsFemale ? Gender.Female : Gender.Male);
+            contact.Name = GenerateUniqueName(skin.ModelName, skin.IsFemale ? Gender.Female : Gender.Male);
             contact.Tier = tier;
             contact.RoleName = roleName;
             contact.ModelHash = model.Hash;
@@ -5854,8 +5872,8 @@ namespace PaidBodyguardsMod {
         }
 
         private void DeleteSelectedAgendaContact() {
-            // menuSelectedIndex 0 = "< Volver", contactos empiezan en 1
-            int reserveIndex = menuSelectedIndex - 1;
+            // menuSelectedIndex 0 = "< Volver", 1 = "Ranura de guardado", contactos empiezan en 2
+            int reserveIndex = menuSelectedIndex - 2;
             List<GuardContact> res = GetReserveContacts();
             if (reserveIndex < 0 || reserveIndex >= res.Count) {
                 ShowMessage("Selecciona un contacto para borrarlo.", 2200);
@@ -7276,7 +7294,8 @@ namespace PaidBodyguardsMod {
                 }
                 saveWatchDirs = expanded;
 
-                lastKnownGameSaveWriteUtc = GetLatestGameSaveWriteUtc();
+                string initSlot;
+                lastKnownGameSaveWriteUtc = GetLatestGameSaveWriteUtc(out initSlot);
                 saveMonitorInitialized = true;
             } catch {
                 saveMonitorInitialized = true;
@@ -7296,8 +7315,9 @@ namespace PaidBodyguardsMod {
             }
         }
 
-        private DateTime GetLatestGameSaveWriteUtc() {
+        private DateTime GetLatestGameSaveWriteUtc(out string latestSlotName) {
             DateTime latest = DateTime.MinValue;
+            latestSlotName = "";
             for (int i = 0; i < saveWatchDirs.Count; i++) {
                 string dir = saveWatchDirs[i];
                 try {
@@ -7309,12 +7329,158 @@ namespace PaidBodyguardsMod {
                         bool looksSave = (name != null && name.ToUpperInvariant().StartsWith("SGTA"));
                         if (!looksSave) continue;
                         DateTime wt = File.GetLastWriteTimeUtc(files[f]);
-                        if (wt > latest) latest = wt;
+                        if (wt > latest) {
+                            latest = wt;
+                            latestSlotName = Path.GetFileNameWithoutExtension(name).ToUpperInvariant();
+                        }
                     }
                 } catch {
                 }
             }
             return latest;
+        }
+
+        private string GetSlotFilePath(string slotName) {
+            if (string.IsNullOrEmpty(slotName) || slotName == "Default") return rosterPath;
+            string safe = SanitizeValue(slotName).Replace("\\", "").Replace("/", "").Replace(":", "");
+            if (safe.Length == 0) return rosterPath;
+            return Path.Combine(rosterSlotsDir, safe + ".ini");
+        }
+
+        private bool ReadSlotMetadata(string filePath, out string slotName, out int savedMoney, out Vector3 savedPos, out bool hasPos, out string savedAt, out int contactCount) {
+            slotName = Path.GetFileNameWithoutExtension(filePath);
+            savedMoney = -1;
+            savedPos = Vector3.Zero;
+            hasPos = false;
+            savedAt = "";
+            contactCount = 0;
+            if (!File.Exists(filePath)) return false;
+            try {
+                string[] lines = File.ReadAllText(filePath, Encoding.ASCII).Split(new string[] { "\r\n", "\n" }, StringSplitOptions.None);
+                bool inMeta = false;
+                float px = 0f, py = 0f, pz = 0f;
+                bool hasX = false, hasY = false, hasZ = false;
+                for (int i = 0; i < lines.Length; i++) {
+                    string line = lines[i].Trim();
+                    if (line.Length == 0 || line.StartsWith(";")) continue;
+                    if (line.StartsWith("[") && line.EndsWith("]")) {
+                        string sec = line.Substring(1, line.Length - 2).Trim();
+                        inMeta = (sec == "Meta");
+                        if (sec.StartsWith("Contacto_")) contactCount++;
+                        continue;
+                    }
+                    if (!inMeta) continue;
+                    int eq = line.IndexOf('=');
+                    if (eq <= 0) continue;
+                    string key = line.Substring(0, eq).Trim();
+                    string val = line.Substring(eq + 1).Trim();
+                    if (key == "SlotName" && val.Length > 0) slotName = val;
+                    else if (key == "SavedMoney") int.TryParse(val, out savedMoney);
+                    else if (key == "SavedPosX") hasX = float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out px);
+                    else if (key == "SavedPosY") hasY = float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out py);
+                    else if (key == "SavedPosZ") hasZ = float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out pz);
+                    else if (key == "SavedAt") savedAt = val;
+                }
+                if (hasX && hasY && hasZ) {
+                    savedPos = new Vector3(px, py, pz);
+                    hasPos = true;
+                }
+                return true;
+            } catch {
+                return false;
+            }
+        }
+
+        private void TryAutoSelectRosterSlotByFingerprint() {
+            if (!enablePersistence || activeGuards.Count > 0) return;
+            if (string.IsNullOrEmpty(rosterSlotsDir) || !Directory.Exists(rosterSlotsDir)) return;
+
+            int curMoney = -1;
+            Vector3 curPos = Vector3.Zero;
+            try {
+                curMoney = Player.Money;
+                curPos = Player.Character.Position;
+            } catch { return; }
+
+            string[] files = null;
+            try { files = Directory.GetFiles(rosterSlotsDir, "*.ini"); } catch { return; }
+            if (files == null || files.Length == 0) return;
+
+            string bestFile = null;
+            string bestSlot = null;
+            int bestScore = 0;
+
+            for (int i = 0; i < files.Length; i++) {
+                string sName, sAt;
+                int sMoney, sContacts;
+                Vector3 sPos;
+                bool hasPos;
+                if (!ReadSlotMetadata(files[i], out sName, out sMoney, out sPos, out hasPos, out sAt, out sContacts)) continue;
+
+                int score = 0;
+                if (sMoney >= 0 && sMoney == curMoney) {
+                    score += 100;
+                }
+                if (hasPos) {
+                    float d = curPos.DistanceTo(sPos);
+                    if (d <= 28.0f) score += 50;
+                    else if (d <= 120.0f) score += 20;
+                }
+
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestFile = files[i];
+                    bestSlot = sName;
+                }
+            }
+
+            if (bestFile != null && bestScore >= 50) {
+                LoadRosterFromFile(bestFile, bestSlot);
+                ShowMessage(L("Agenda cargada (", "Roster loaded (") + bestSlot + "): " + roster.Count + L(" contacto(s).", " contact(s)."), 3000);
+            }
+        }
+
+        private void BuildAgendaSlotsMenuEntries() {
+            AddMenuEntry(L("< Volver a Agenda", "< Back to Roster"), L("Volver a la lista de contactos.", "Return to roster contacts."), true, () => NavigateMenuTo("agenda"));
+            AddMenuEntry(L("Ranura activa: ", "Active slot: ") + activeRosterSlot, L("Al guardar partida en GTA IV, el mod guarda automaticamente en el archivo de esa ranura (SGTA4xx).", "When GTA IV saves, the mod automatically saves to that exact save slot file (SGTA4xx)."), false, null, System.Drawing.Color.FromArgb(255, 255, 225, 130));
+
+            List<string> slotFiles = new List<string>();
+            try {
+                if (!string.IsNullOrEmpty(rosterSlotsDir) && Directory.Exists(rosterSlotsDir)) {
+                    string[] found = Directory.GetFiles(rosterSlotsDir, "*.ini");
+                    if (found != null) slotFiles.AddRange(found);
+                }
+            } catch { }
+
+            if (slotFiles.Count == 0) {
+                AddMenuEntry(L("(Sin ranuras guardadas aun)", "(No saved slots yet)"), L("Guarda partida en GTA IV (piso franco o autosave) para crear el primer perfil por ranura.", "Save your game in GTA IV (safehouse or autosave) to create your first per-slot roster."), false, null, System.Drawing.Color.FromArgb(255, 190, 190, 190));
+                return;
+            }
+
+            slotFiles.Sort(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < slotFiles.Count; i++) {
+                string fp = slotFiles[i];
+                string sName, sAt;
+                int sMoney, sContacts;
+                Vector3 sPos;
+                bool hasPos;
+                if (!ReadSlotMetadata(fp, out sName, out sMoney, out sPos, out hasPos, out sAt, out sContacts)) continue;
+                string capturedPath = fp;
+                string capturedSlot = sName;
+                bool isCurrent = string.Equals(activeRosterSlot, sName, StringComparison.OrdinalIgnoreCase);
+                string label = sName + " (" + sContacts + L(" cont.)", " cnt.)") + (isCurrent ? " *" : "");
+                string info = L("Ranura: ", "Slot: ") + sName
+                    + L("\nContactos: ", "\nContacts: ") + sContacts
+                    + (sMoney >= 0 ? (L("\nDinero al guardar: $", "\nMoney at save: $") + sMoney) : "")
+                    + (!string.IsNullOrEmpty(sAt) ? (L("\nGuardado: ", "\nSaved: ") + sAt) : "")
+                    + L("\n\nPulsa Enter para cargar esta agenda.", "\n\nPress Enter to load this slot's roster.");
+                AddMenuEntry(label, info, true, () => {
+                    if (activeGuards.Count > 0) DismissAllGuards();
+                    LoadRosterFromFile(capturedPath, capturedSlot);
+                    ShowMessage(L("Agenda cambiada a ranura ", "Switched roster to slot ") + capturedSlot + " (" + roster.Count + ").", 3000);
+                    NavigateMenuTo("agenda");
+                }, isCurrent ? System.Drawing.Color.FromArgb(255, 140, 255, 165) : System.Drawing.Color.White);
+            }
         }
 
         private void CheckGameSaveAndPersist(double deltaMs) {
@@ -7325,7 +7491,8 @@ namespace PaidBodyguardsMod {
             if (saveCheckElapsedMs < 2000.0) return;
             saveCheckElapsedMs = 0.0;
 
-            DateTime latest = GetLatestGameSaveWriteUtc();
+            string latestSlot;
+            DateTime latest = GetLatestGameSaveWriteUtc(out latestSlot);
             if (latest == DateTime.MinValue) return;
 
             if (lastKnownGameSaveWriteUtc == DateTime.MinValue) {
@@ -7337,19 +7504,45 @@ namespace PaidBodyguardsMod {
                 lastKnownGameSaveWriteUtc = latest;
                 try {
                     SyncActiveContacts();
-                    SaveRoster();
-                    ShowMessage("Agenda guardada con la partida.", 1800);
+                    if (!string.IsNullOrEmpty(latestSlot)) {
+                        activeRosterSlot = latestSlot;
+                    }
+                    SaveRoster(activeRosterSlot);
+                    ShowMessage(L("Agenda guardada en ranura ", "Roster saved to slot ") + activeRosterSlot + ".", 2200);
                 } catch {
                 }
             }
         }
 
         private void SaveRoster() {
+            SaveRoster(activeRosterSlot);
+        }
+
+        private void SaveRoster(string slotName) {
             try {
+                int curMoney = -1;
+                Vector3 curPos = Vector3.Zero;
+                bool hasPos = false;
+                try {
+                    if (Player.isPlaying && Exists(Player.Character)) {
+                        curMoney = Player.Money;
+                        curPos = Player.Character.Position;
+                        hasPos = true;
+                    }
+                } catch { }
+
                 StringBuilder sb = new StringBuilder();
                 sb.AppendLine("; Agenda persistente de PaidBodyguards (no editar mientras juegas)");
                 sb.AppendLine("[Meta]");
                 sb.AppendLine("NextId=" + nextContactId);
+                sb.AppendLine("SlotName=" + SanitizeValue(string.IsNullOrEmpty(slotName) ? "Default" : slotName));
+                if (curMoney >= 0) sb.AppendLine("SavedMoney=" + curMoney);
+                if (hasPos) {
+                    sb.AppendLine("SavedPosX=" + curPos.X.ToString("0.0", CultureInfo.InvariantCulture));
+                    sb.AppendLine("SavedPosY=" + curPos.Y.ToString("0.0", CultureInfo.InvariantCulture));
+                    sb.AppendLine("SavedPosZ=" + curPos.Z.ToString("0.0", CultureInfo.InvariantCulture));
+                }
+                sb.AppendLine("SavedAt=" + DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
                 sb.AppendLine();
 
                 for (int i = 0; i < roster.Count; i++) {
@@ -7409,18 +7602,31 @@ namespace PaidBodyguardsMod {
                     sb.AppendLine();
                 }
 
-                File.WriteAllText(rosterPath, sb.ToString(), Encoding.ASCII);
+                string content = sb.ToString();
+                // Guardar copia global de respaldo + copia independiente por ranura SGTA4xx.
+                File.WriteAllText(rosterPath, content, Encoding.ASCII);
+                if (!string.IsNullOrEmpty(slotName) && slotName != "Default" && !string.IsNullOrEmpty(rosterSlotsDir)) {
+                    try {
+                        if (!Directory.Exists(rosterSlotsDir)) Directory.CreateDirectory(rosterSlotsDir);
+                        File.WriteAllText(GetSlotFilePath(slotName), content, Encoding.ASCII);
+                    } catch { }
+                }
             } catch {
             }
         }
 
         private void LoadRoster() {
+            LoadRosterFromFile(rosterPath, "Default");
+        }
+
+        private void LoadRosterFromFile(string path, string slotName) {
             roster.Clear();
             fallenRoster.Clear();
-            if (!File.Exists(rosterPath)) return;
+            activeRosterSlot = string.IsNullOrEmpty(slotName) ? "Default" : slotName;
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
 
             try {
-                string[] lines = File.ReadAllText(rosterPath, Encoding.ASCII).Split(new string[] { "\r\n", "\n" }, StringSplitOptions.None);
+                string[] lines = File.ReadAllText(path, Encoding.ASCII).Split(new string[] { "\r\n", "\n" }, StringSplitOptions.None);
                 string section = "";
                 GuardContact current = null;
                 FallenGuardRecord currentFallen = null;
@@ -7629,13 +7835,91 @@ namespace PaidBodyguardsMod {
             }
         }
 
-        private string GenerateUniqueName(Gender gender) {
-            string[] pool = (gender == Gender.Female) ? FemaleNames : MaleNames;
+        private static readonly string[] NamesRussianMale = new string[] {
+            "Viktor", "Alexei", "Ivan", "Sergei", "Dimitri", "Andrei", "Nikolai", "Pavel",
+            "Vasily", "Oleg", "Maxim", "Artem", "Kirill", "Yuri", "Boris", "Piotr",
+            "Marek", "Anton", "Vlad", "Roman", "Kamil", "Sasha"
+        };
+        private static readonly string[] NamesRussianFemale = new string[] {
+            "Nadia", "Katya", "Tania", "Irina", "Vera", "Anya", "Daria", "Olga",
+            "Svetlana", "Yulia", "Alina", "Mila", "Nina", "Polina", "Zoya"
+        };
+        private static readonly string[] NamesBalkanMale = new string[] {
+            "Bledar", "Dragan", "Zoran", "Stefan", "Filip", "Ilija", "Goran", "Luka",
+            "Bogdan", "Milan", "Dardan", "Arben"
+        };
+        private static readonly string[] NamesItalianMale = new string[] {
+            "Vito", "Sal", "Enzo", "Lorenzo", "Fabio", "Matteo", "Gianni", "Rocco",
+            "Carmine", "Vinny", "Frankie", "Johnny", "Tommy", "Joey", "Paulie", "Sonny",
+            "Marco", "Bruno", "Dante"
+        };
+        private static readonly string[] NamesJamaicanMale = new string[] {
+            "Devon", "Desmond", "Errol", "Winston", "Delroy", "Lloyd", "Cedric", "Neville",
+            "Rohan", "Carlton", "Barrington", "Marlon", "Orville", "Donovan"
+        };
+        private static readonly string[] NamesChineseMale = new string[] {
+            "Wei", "Chen", "Ming", "Jun", "Bao", "Hao", "Liang", "Tao",
+            "Zhen", "Bo", "Ping", "Feng", "Kai", "Jian"
+        };
+        private static readonly string[] NamesKoreanMale = new string[] {
+            "Min-Jun", "Joon", "Hyun", "Tae", "Sang", "Jin", "Seung", "Dae",
+            "Ho-Jin", "Young", "Ji-Hoon", "Dong-Hyun"
+        };
+        private static readonly string[] NamesLatinoMale = new string[] {
+            "Javier", "Rafael", "Hector", "Miguel", "Luis", "Andres", "Gabriel", "Emilio",
+            "Esteban", "Raul", "Oscar", "Cesar", "Arturo", "Ruben", "Sergio", "Diego",
+            "Mateo", "Carlos", "Rico", "Tomas", "Hugo"
+        };
+        private static readonly string[] NamesIrishMale = new string[] {
+            "Sean", "Liam", "Connor", "Kieran", "Declan", "Brendan", "Ronan", "Shane",
+            "Owen", "Nolan", "Patrick", "Seamus"
+        };
+        private static readonly string[] NamesAfricanAmericanMale = new string[] {
+            "Marcus", "Andre", "Darius", "Malik", "Darnell", "Lamar", "DeShawn", "Terrell",
+            "Kendrick", "Trayvon", "Jermaine", "Tyrone"
+        };
+        private static readonly string[] NamesGeneralMale = new string[] {
+            "Trevor", "Garrett", "Caleb", "Nathan", "Cole", "Damian", "Eddie", "Ray",
+            "Danny", "Mickey", "Leo", "Milo", "Jack", "Ryan", "Kevin", "Scott", "Kyle", "Brad"
+        };
+        private static readonly string[] NamesGeneralFemale = new string[] {
+            "Rachel", "Erin", "Fiona", "Siobhan", "Maeve", "Sarah", "Emily", "Jessica",
+            "Lauren", "Ashley", "Hannah", "Claire", "Elena", "Sofia", "Clara", "Valeria"
+        };
+
+        private string[] GetNamePoolForSkin(string modelName, Gender gender) {
+            string m = (modelName ?? "").ToUpperInvariant();
+            if (gender == Gender.Female) {
+                if (m.Contains("PEASTEURO")) return NamesRussianFemale;
+                return NamesGeneralFemale;
+            }
+            if (m.Contains("GRUS") || m.Contains("EE_HEAVY")) return NamesRussianMale;
+            if (m.Contains("GALB")) return NamesBalkanMale;
+            if (m.Contains("GMAF") || m.Contains("FATMOB") || m.Contains("MPMOBBOSS")) return NamesItalianMale;
+            if (m.Contains("GJAM")) return NamesJamaicanMale;
+            if (m.Contains("GTRI")) return NamesChineseMale;
+            if (m.Contains("GKOR")) return NamesKoreanMale;
+            if (m.Contains("GLAT")) return NamesLatinoMale;
+            if (m.Contains("GIRI")) return NamesIrishMale;
+            if (m.Contains("GAFR") || m.Contains("TRAMPBLACK") || m.Contains("LOONYBLACK")) return NamesAfricanAmericanMale;
+            return NamesGeneralMale;
+        }
+
+        private string GenerateUniqueName(string modelName, Gender gender) {
+            string[] pool = GetNamePoolForSkin(modelName, gender);
             List<string> available = new List<string>();
             for (int i = 0; i < pool.Length; i++) {
                 if (!IsNameUsed(pool[i])) {
                     available.Add(pool[i]);
                 }
+            }
+            if (available.Count > 0) {
+                return available[rng.Next(available.Count)];
+            }
+            // Fallback al pool general del mismo genero si se agotaron todos los nombres de ese origen.
+            string[] fallback = (gender == Gender.Female) ? FemaleNames : MaleNames;
+            for (int i = 0; i < fallback.Length; i++) {
+                if (!IsNameUsed(fallback[i])) available.Add(fallback[i]);
             }
             if (available.Count > 0) {
                 return available[rng.Next(available.Count)];
