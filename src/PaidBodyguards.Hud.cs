@@ -116,7 +116,7 @@ namespace PaidBodyguardsMod {
         }
 
         private void DrawGuardHud(GTA.GraphicsEventArgs e) {
-            if (!showGuardHud || menuOpen || isCinematicActive) return;
+            if (!showGuardHud || menuOpen || isCinematicActive || hideGuardHudForVehicleAim) return;
             if (activeGuards.Count == 0) return;
 
             EnsureGuardHudFont();
@@ -133,13 +133,19 @@ namespace PaidBodyguardsMod {
                 if (g == null || !g.HudAlive || g.HudSpawnGraceMs > 0.0) continue;
 
                 bool inVeh = g.HudInVehicle;
+                bool showVehHeadMode = inVeh && (vehSelectHeadHudMs > 0.0);
 
-                // Usar Position + offset en Z en lugar de GetBonePosition desde PerFrameDrawing
-                // para evitar crashes intermitentes en peds recien spawneados bajo DXVK.
+                // Usar g.Ped.Position en tiempo real cada frame (60+ FPS, cero arrastre en coche en movimiento)
+                // sumado al desplazamiento local de la cabeza cacheado en OnTick (cero llamadas a GetBonePosition en PerFrameDrawing).
                 Vector3 headPos;
                 try {
                     headPos = g.Ped.Position;
-                    headPos.Z += inVeh ? 0.85f : 1.05f;
+                    if (showVehHeadMode && g.HudHeadValid) {
+                        headPos += g.HudHeadOffset;
+                        headPos.Z += 0.28f;
+                    } else {
+                        headPos.Z += showVehHeadMode ? 0.56f : (inVeh ? 0.85f : 1.05f);
+                    }
                 } catch {
                     continue;
                 }
@@ -147,6 +153,23 @@ namespace PaidBodyguardsMod {
                 float sx, sy, dist;
                 if (!WorldToScreen(headPos, out sx, out sy, out dist)) continue;
                 if (dist > guardHudMaxDistance) continue;
+
+                // Modo temporal de identificacion en vehiculo (3.5s al pulsar Seleccionar):
+                // coloca el nombre directamente sobre la cabeza de cada ocupante sin apilarlos.
+                if (showVehHeadMode) {
+                    bool isSel = (i == selectedGuardIndex);
+                    float tagW = 0.18f;
+                    float tagX = sx - (tagW * 0.5f);
+                    float tagH = 0.0135f;
+                    if (isSel) {
+                        string selTag = "> " + g.Contact.Name + " <";
+                        e.Graphics.DrawText(selTag, new System.Drawing.RectangleF(tagX, sy - (tagH * 2.1f), tagW, tagH + 0.004f), TextAlignment.Center | TextAlignment.Top, System.Drawing.Color.FromArgb(255, 110, 235, 255), guardHudFont);
+                        e.Graphics.DrawText("v", new System.Drawing.RectangleF(tagX, sy - tagH, tagW, tagH + 0.003f), TextAlignment.Center | TextAlignment.Top, System.Drawing.Color.FromArgb(255, 255, 235, 100), guardHudFont);
+                    } else {
+                        e.Graphics.DrawText(g.Contact.Name, new System.Drawing.RectangleF(tagX, sy - tagH, tagW, tagH + 0.003f), TextAlignment.Center | TextAlignment.Top, System.Drawing.Color.FromArgb(220, 225, 225, 225), guardHudVehFont);
+                    }
+                    continue;
+                }
 
                 int hp = (g.HudHealth > 0) ? g.HudHealth : Math.Max(0, g.Contact.Health);
                 int maxHp = Math.Max(1, g.Contact.MaxHealth);
@@ -444,12 +467,12 @@ namespace PaidBodyguardsMod {
             // Banner discreto arriba-centro (solo valores cacheados en OnTick, cero llamadas nativas mutantes en PerFrameDrawing).
             string header;
             if (c.Type == ContractType.ConvoyIntercept) {
-                if (c.ConvoyLootReady) {
-                    header = L("CONVOY DESPEJADO: Saquea la trasera del " + c.TargetVehicleLabel + " (" + c.CachedDistMeters + "m) con [" + keyInteractFixer + "] | $" + c.Reward, "CONVOY CLEAR: Loot rear of " + c.TargetVehicleLabel + " (" + c.CachedDistMeters + "m) with [" + keyInteractFixer + "] | $" + c.Reward);
-                } else if (c.ConvoyStopped) {
-                    header = L("CONVOY DETENIDO: Elimina a la escolta (" + c.CachedAliveEnemies + ") | " + c.TargetVehicleLabel + " " + c.CachedVehicleHealthPct + "%", "CONVOY STOPPED: Clear escorts (" + c.CachedAliveEnemies + ") | " + c.TargetVehicleLabel + " " + c.CachedVehicleHealthPct + "%");
+                if (c.ConvoyStopped) {
+                    header = L("CONVOY DETENIDO: Elimina a los rivales (" + c.CachedAliveEnemies + ") | $" + c.Reward, "CONVOY STOPPED: Eliminate hostiles (" + c.CachedAliveEnemies + ") | $" + c.Reward);
+                } else if (c.ConvoyTruckFleeing) {
+                    header = L("CONVOY HUYENDO: Deten el " + c.TargetVehicleLabel + " (" + c.CachedDistMeters + "m) y acaba con escoltas (" + c.CachedAliveEnemies + ") | $" + c.Reward, "CONVOY FLEEING: Stop the " + c.TargetVehicleLabel + " (" + c.CachedDistMeters + "m) & clear escorts (" + c.CachedAliveEnemies + ") | $" + c.Reward);
                 } else {
-                    header = L("CONVOY: Intercepta el " + c.TargetVehicleLabel + " (" + c.CachedDistMeters + "m) | Escoltas: " + c.CachedAliveEnemies + " | $" + c.Reward, "CONVOY: Intercept the " + c.TargetVehicleLabel + " (" + c.CachedDistMeters + "m) | Escorts: " + c.CachedAliveEnemies + " | $" + c.Reward);
+                    header = L("CONVOY: Intercepta y elimina a los ocupantes (" + c.CachedAliveEnemies + " rivales | " + c.CachedDistMeters + "m) | $" + c.Reward, "CONVOY: Intercept & eliminate occupants (" + c.CachedAliveEnemies + " hostiles | " + c.CachedDistMeters + "m) | $" + c.Reward);
                 }
             } else if (c.Type == ContractType.VehicleTheft) {
                 if (c.VehicleStolen) {

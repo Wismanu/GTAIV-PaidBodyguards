@@ -22,6 +22,7 @@ namespace PaidBodyguardsMod {
         private enum GuardTier {
             Bum,
             Civilian,
+            Mechanic,
             Gang,
             Fireman,
             Medic,
@@ -68,6 +69,9 @@ namespace PaidBodyguardsMod {
             public int RecruitCost;
             public int Medkits;
             public int MaxMedkits;
+            public int RepairKits;
+            public int MaxRepairKits;
+            public int RepairsDone;
             public int Ammo;
             public int SecondaryAmmo;
             public Weapon PrimaryWeapon;
@@ -182,6 +186,8 @@ namespace PaidBodyguardsMod {
             public bool HudAlive;
             public int HudHealth;
             public int HudArmor;
+            public Vector3 HudHeadOffset;
+            public bool HudHeadValid;
         }
 
         private class WeaponPack {
@@ -268,6 +274,11 @@ namespace PaidBodyguardsMod {
             public bool DealBlown = false;
             public List<Ped> Enemies = new List<Ped>();
             public List<Weapon> EnemyWeapons = new List<Weapon>();
+            public List<Vehicle> EnemyAssignedVehicles = new List<Vehicle>();
+            public List<VehicleSeat> EnemyAssignedSeats = new List<VehicleSeat>();
+            public List<bool> EnemyCampWalking = new List<bool>();
+            public List<Vector3> EnemyCampWalkTarget = new List<Vector3>();
+            public List<double> EnemyCampTimerMs = new List<double>();
             public List<Blip> EnemyBlips = new List<Blip>();
             public int InitialEnemyCount = 0;
             public bool ReinforcementsSpawned = false;
@@ -304,9 +315,13 @@ namespace PaidBodyguardsMod {
             public bool TheftEventTriggered = false;
             public double TheftEventTimerMs = 0.0;
             public bool ConvoyStopped = false;
+            public bool ConvoyTruckFleeing = false;
             public double ConvoyStuckMs = 0.0;
+            public double ConvoyReinforceTimerMs = 0.0;
             public bool ConvoyLootReady = false;
             public bool ConvoyPoliceAlerted = false;
+            public List<Vehicle> PursuitVehicles = new List<Vehicle>();
+            public List<double> PursuitStuckMs = new List<double>();
             public int CachedVehicleHealthPct = 100;
             // Profundidad: bonos tacticos, tiempo y caches seguros para PerFrameDrawing
             public double ElapsedMs = 0.0;
@@ -327,6 +342,14 @@ namespace PaidBodyguardsMod {
             }
         }
 
+        private class PendingCarDriveOff {
+            public Ped Driver;
+            public Vehicle Car;
+            public bool EnterIssued;
+            public bool Driving;
+            public double ElapsedMs;
+        }
+
         private class FixerZone {
             public string Id;
             public string District;
@@ -335,8 +358,10 @@ namespace PaidBodyguardsMod {
             public Vector3 Position;
             public float Heading;
             public string FixerModel;
-            public string EscortModel;
-            public Weapon EscortWeapon;
+            public string Escort1Model;
+            public string Escort2Model;
+            public Weapon Escort1Weapon;
+            public Weapon Escort2Weapon;
             public GuardTier[] AvailableTiers;
             public int MaxWeaponPackIndex;
             public Blip MapBlip;
@@ -920,9 +945,112 @@ namespace PaidBodyguardsMod {
             if (esPool == BanterScavengeLines) return BanterScavengeLinesEn;
             if (esPool == BanterRegroupLines) return BanterRegroupLinesEn;
             if (esPool == BanterEscortCarLines) return BanterEscortCarLinesEn;
+            if (esPool == BanterMechanicRepairStartLines) return BanterMechanicRepairStartLinesEn;
+            if (esPool == BanterMechanicRepairDoneLines) return BanterMechanicRepairDoneLinesEn;
+            if (esPool == BanterVehicleDeliveryLines) return BanterVehicleDeliveryLinesEn;
             if (esPool == RecruiterSaleLines) return RecruiterSaleLinesEn;
             return esPool;
         }
+
+        private enum RepairStage {
+            None,
+            DrivingToPlayer,
+            ExitingCar,
+            ApproachingHood,
+            WorkingEngine,
+            Leaving
+        }
+
+        private class PersonalVehicleData {
+            public bool HasVehicle;
+            public string ModelName = "";
+            public string DisplayName = "";
+            public int BaseValue;
+            public int Color1Index;
+            public int Color2Index;
+            public int SpecularIndex;
+            public bool IsBike;
+            public bool IsDestroyed;
+            public float EngineHealth = 1000.0f;
+            public int BodyHealth = 1000;
+        }
+
+        private class VehicleCatalogItem {
+            public string ModelName;
+            public string DisplayName;
+            public int BasePrice;
+            public bool IsBike;
+            public string Category;
+
+            public VehicleCatalogItem(string modelName, string displayName, int basePrice, bool isBike, string category) {
+                ModelName = modelName;
+                DisplayName = displayName;
+                BasePrice = basePrice;
+                IsBike = isBike;
+                Category = category;
+            }
+        }
+
+        private class VehicleColorOption {
+            public string NameEs;
+            public string NameEn;
+            public ColorIndex Color;
+
+            public VehicleColorOption(string nameEs, string nameEn, ColorIndex color) {
+                NameEs = nameEs;
+                NameEn = nameEn;
+                Color = color;
+            }
+        }
+
+        private class PersonalVehicleDelivery {
+            public Vehicle Vehicle;
+            public Ped Driver;
+            public GuardContact DriverContact;
+            public bool IsExternalMechanic;
+            public Blip Blip;
+            public Vector3 TargetPos;
+            public double ElapsedMs;
+            public double StuckMs;
+            public Vector3 LastPos;
+            public bool Arrived;
+            public bool HornSounded;
+        }
+
+        private static readonly string[] BanterMechanicRepairStartLines = new string[] {
+            "Abro el capo y le echo un ojo al motor.",
+            "Dame unos segundos, lo dejo como nuevo.",
+            "Traigo la llave inglesa, enseguida arranca fino.",
+            "Un poco de mano dura al motor y queda listo."
+        };
+        private static readonly string[] BanterMechanicRepairStartLinesEn = new string[] {
+            "Popping the hood, let me check the engine.",
+            "Give me a few seconds, I'll have her purring.",
+            "Got my wrench ready, fixing it up now.",
+            "Let me tune this engine up, hang tight."
+        };
+        private static readonly string[] BanterMechanicRepairDoneLines = new string[] {
+            "Listo jefe, motor y carroceria al cien!",
+            "Como recien salido del taller!",
+            "Ya quedo fino, pisa a fondo cuando quieras.",
+            "Reparacion terminada, dale gas!"
+        };
+        private static readonly string[] BanterMechanicRepairDoneLinesEn = new string[] {
+            "All fixed boss, good as new!",
+            "Fresh out of the shop, ready to roll!",
+            "Engine's purring again, hit the gas.",
+            "All patched up, she's ready to drive!"
+        };
+        private static readonly string[] BanterVehicleDeliveryLines = new string[] {
+            "Aqui tienes tu coche, jefe.",
+            "Te traje la maquina sin un rasguno.",
+            "Listo, llaves puestas y listo para rodar."
+        };
+        private static readonly string[] BanterVehicleDeliveryLinesEn = new string[] {
+            "Here's your ride, boss.",
+            "Brought your car without a scratch.",
+            "Keys are in, she's all yours."
+        };
 
 
     }

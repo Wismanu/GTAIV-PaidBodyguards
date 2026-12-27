@@ -64,7 +64,7 @@ namespace PaidBodyguardsMod {
 
             for (int i = 0; i < activeGuards.Count; i++) {
                 GuardEntry g = activeGuards[i];
-                if (!IsGuardAvailable(g) || g.DrivingToWaypoint || g.EscortState != EscortVehState.None || g.IndividualHold || g.ScavengeActive || g.RangedNoGunHoldActive) continue;
+                if (!IsGuardAvailable(g) || g.DrivingToWaypoint || g.EscortState != EscortVehState.None || g.IndividualHold || g.ScavengeActive || g.RangedNoGunHoldActive || IsGuardRepairing(g)) continue;
                 if (shouldHold) {
                     try { g.Ped.Task.ClearAll(); } catch { }
                     try { g.Ped.BlockPermanentEvents = true; } catch { }
@@ -820,7 +820,7 @@ namespace PaidBodyguardsMod {
 
             for (int i = 0; i < activeGuards.Count; i++) {
                 GuardEntry g = activeGuards[i];
-                if (!IsGuardAvailable(g) || g.MeleeWeaponHidden || g.DrivingToWaypoint || g.EscortState != EscortVehState.None || g.Ped.isInVehicle()) {
+                if (!IsGuardAvailable(g) || g.MeleeWeaponHidden || g.DrivingToWaypoint || g.EscortState != EscortVehState.None || g.Ped.isInVehicle() || IsGuardRepairing(g)) {
                     if (g.ScavengeActive) CancelGuardScavenge(g, 1500.0, false);
                     continue;
                 }
@@ -1026,6 +1026,7 @@ namespace PaidBodyguardsMod {
                     && combatStyle == CombatStyleMode.Ranged
                     && !inVeh
                     && !g.ScavengeActive
+                    && !IsGuardRepairing(g)
                     && !g.DrivingToWaypoint
                     && g.EscortState == EscortVehState.None
                     && !g.MeleeWeaponHidden
@@ -1424,7 +1425,10 @@ namespace PaidBodyguardsMod {
             if (selectedGuardIndex < 0) selectedGuardIndex = 0;
             else selectedGuardIndex = (selectedGuardIndex + 1) % activeGuards.Count;
             GuardEntry g = GetSelectedGuard();
-            if (g != null) ShowMessage("Seleccionado: " + g.Contact.Name + " (" + g.Contact.RoleName + ")", 1800);
+            if (g != null) {
+                vehSelectHeadHudMs = 3500.0;
+                ShowMessage("Seleccionado: " + g.Contact.Name + " (" + g.Contact.RoleName + ")", 1800);
+            }
         }
 
         private void CycleSelectedGuardTactic() {
@@ -2324,9 +2328,25 @@ namespace PaidBodyguardsMod {
             if (g == null || !Exists(g.Ped) || g.Ped.isDead) return;
             if (g.Ped.isInVehicle() || Player.Character.isInVehicle()) return;
 
+            // Si habia una animacion previa activa, cerrarla limpiamente antes de iniciar esta.
+            if (ammoAnimRemainingMs > 0.0 || ammoAnimGuard != null) {
+                FinishAmmoTransferAnimationNow();
+            }
+
             StopHoldIdleAnim(g);
             ammoAnimPlayerWeapon = sharedWeapon;
             try { ammoAnimGuardWeapon = g.Ped.Weapons.CurrentType; } catch { ammoAnimGuardWeapon = g.Contact.PrimaryWeapon; }
+
+            // Evitar que otros companeros cercanos del grupo imiten a Niko guardando su arma al mismo tiempo.
+            ReleaseAmmoAnimLockedBystanders();
+            for (int i = 0; i < activeGuards.Count; i++) {
+                GuardEntry other = activeGuards[i];
+                if (other == null || other == g || !Exists(other.Ped) || other.Ped.isDead) continue;
+                try {
+                    other.Ped.BlockWeaponSwitching = true;
+                    ammoAnimLockedBystanders.Add(other);
+                } catch { }
+            }
 
             string giverSetName = string.IsNullOrEmpty(animGiveSetName) ? "amb@atm" : animGiveSetName;
             string giverClip = string.IsNullOrEmpty(animGiveClipName) ? "m_putwalletaway_pocket" : animGiveClipName;
@@ -2342,7 +2362,7 @@ namespace PaidBodyguardsMod {
             }
 
             try {
-                // Guardar brevemente el arma de Niko, orientarlo hacia el guardia y hacer gesto de sacar/entregar del bolsillo.
+                // Guardar brevemente el arma de Niko, orientarlo hacia el guardia seleccionado y hacer gesto de entrega.
                 Player.Character.Weapons.Select(Weapon.Unarmed);
                 try {
                     Vector3 toGuard = g.Ped.Position - Player.Character.Position;
@@ -2356,7 +2376,7 @@ namespace PaidBodyguardsMod {
             } catch { }
 
             try {
-                // El guardia guarda brevemente su arma, se orienta hacia Niko, bloquea IA de grupo 1.8s y guarda la municion recibida.
+                // Solo el guardia seleccionado guarda brevemente su arma, se orienta hacia Niko y ejecuta la animacion.
                 g.Ped.BlockPermanentEvents = true;
                 g.Ped.Task.ClearAll();
                 g.Ped.Weapons.Select(Weapon.Unarmed);
@@ -2372,6 +2392,7 @@ namespace PaidBodyguardsMod {
                 ammoAnimGuard = g;
                 ammoAnimRemainingMs = 1800.0;
             } catch {
+                ReleaseAmmoAnimLockedBystanders();
                 ammoAnimGuard = null;
                 ammoAnimRemainingMs = 0.0;
             }

@@ -392,21 +392,6 @@ namespace PaidBodyguardsMod {
             return FindGuardByPed(p) != null;
         }
 
-        private GuardEntry FindClosestActiveGuard(Vector3 origin) {
-            GuardEntry best = null;
-            float bestDist = float.MaxValue;
-            for (int i = 0; i < activeGuards.Count; i++) {
-                GuardEntry g = activeGuards[i];
-                if (!Exists(g.Ped) || g.Ped.isDead) continue;
-                float d = g.Ped.Position.DistanceTo(origin);
-                if (d < bestDist) {
-                    bestDist = d;
-                    best = g;
-                }
-            }
-            return best;
-        }
-
         private bool IsContactActive(GuardContact c) {
             for (int i = 0; i < activeGuards.Count; i++) {
                 if (activeGuards[i].Contact == c) return true;
@@ -1266,9 +1251,19 @@ namespace PaidBodyguardsMod {
             }
         }
 
+        private void ClearAllSlotState(string slotLabel) {
+            CleanupPersonalVehicleTransientEntities();
+            roster.Clear();
+            fallenRoster.Clear();
+            agendaQueuedContactIds.Clear();
+            contractsCompleted = 0;
+            contractStreak = 0;
+            personalVehicle = new PersonalVehicleData();
+            activeRosterSlot = string.IsNullOrEmpty(slotLabel) ? L("Sin guardar", "Unsaved") : slotLabel;
+        }
+
         private void TryAutoSelectRosterSlotByFingerprint() {
             if (!enablePersistence || activeGuards.Count > 0) return;
-            if (string.IsNullOrEmpty(rosterSlotsDir) || !Directory.Exists(rosterSlotsDir)) return;
 
             int curMoney = -1;
             Vector3 curPos = Vector3.Zero;
@@ -1278,8 +1273,27 @@ namespace PaidBodyguardsMod {
             } catch { return; }
 
             string[] files = null;
-            try { files = Directory.GetFiles(rosterSlotsDir, "*.ini"); } catch { return; }
-            if (files == null || files.Length == 0) return;
+            if (!string.IsNullOrEmpty(rosterSlotsDir) && Directory.Exists(rosterSlotsDir)) {
+                try { files = Directory.GetFiles(rosterSlotsDir, "*.ini"); } catch { files = null; }
+            }
+
+            if (files == null || files.Length == 0) {
+                // Sin archivos por ranura aun: verificar huella estricta del archivo legado si existe, si no iniciar vacio.
+                if (File.Exists(rosterPath)) {
+                    string sName, sAt;
+                    int sMoney, sContacts;
+                    Vector3 sPos;
+                    bool hasPos;
+                    if (ReadSlotMetadata(rosterPath, out sName, out sMoney, out sPos, out hasPos, out sAt, out sContacts)
+                        && sMoney >= 0 && sMoney == curMoney
+                        && (curMoney > 0 || (hasPos && curPos.DistanceTo(sPos) <= 35.0f))) {
+                        LoadRosterFromFile(rosterPath, string.IsNullOrEmpty(sName) ? "Default" : sName);
+                        return;
+                    }
+                }
+                ClearAllSlotState(L("Sin guardar", "Unsaved"));
+                return;
+            }
 
             string bestFile = null;
             string bestSlot = null;
@@ -1292,10 +1306,12 @@ namespace PaidBodyguardsMod {
                 bool hasPos;
                 if (!ReadSlotMetadata(files[i], out sName, out sMoney, out sPos, out hasPos, out sAt, out sContacts)) continue;
 
-                int score = 0;
-                if (sMoney >= 0 && sMoney == curMoney) {
-                    score += 100;
-                }
+                // Huella estricta: exigir coincidencia exacta de dinero para evitar falsos positivos
+                // cuando una partida antigua y una nueva empiezan en el mismo piso franco (ej. Hove Beach).
+                if (sMoney < 0 || sMoney != curMoney) continue;
+                if (curMoney == 0 && (!hasPos || curPos.DistanceTo(sPos) > 35.0f)) continue;
+
+                int score = 100;
                 if (hasPos) {
                     float d = curPos.DistanceTo(sPos);
                     if (d <= 28.0f) score += 50;
@@ -1309,9 +1325,13 @@ namespace PaidBodyguardsMod {
                 }
             }
 
-            if (bestFile != null && bestScore >= 50) {
+            if (bestFile != null && bestScore >= 100) {
                 LoadRosterFromFile(bestFile, bestSlot);
                 ShowMessage(L("Agenda cargada (", "Roster loaded (") + bestSlot + "): " + roster.Count + L(" contacto(s).", " contact(s)."), 3000);
+            } else {
+                // Partida antigua o nueva donde no se habia usado el mod: iniciar siempre con agenda vacia.
+                ClearAllSlotState(L("Sin guardar", "Unsaved"));
+                ShowMessage(L("Partida sin agenda previa: iniciando en blanco (F10 > Agenda > Ranura para elegir otra).", "Save has no prior roster: starting fresh (F10 > Roster > Save slot to switch)."), 3200);
             }
         }
 
@@ -1398,6 +1418,9 @@ namespace PaidBodyguardsMod {
                     sb.AppendLine("RecruitCost=" + c.RecruitCost);
                     sb.AppendLine("Medkits=" + c.Medkits);
                     sb.AppendLine("MaxMedkits=" + c.MaxMedkits);
+                    sb.AppendLine("RepairKits=" + c.RepairKits);
+                    sb.AppendLine("MaxRepairKits=" + c.MaxRepairKits);
+                    sb.AppendLine("RepairsDone=" + Math.Max(0, c.RepairsDone));
                     sb.AppendLine("Ammo=" + c.Ammo);
                     sb.AppendLine("SecondaryAmmo=" + c.SecondaryAmmo);
                     sb.AppendLine("PrimaryWeapon=" + c.PrimaryWeapon.ToString());
@@ -1437,6 +1460,22 @@ namespace PaidBodyguardsMod {
                     sb.AppendLine();
                 }
 
+                if (personalVehicle != null && personalVehicle.HasVehicle) {
+                    sb.AppendLine("[VehiculoPersonal]");
+                    sb.AppendLine("HasVehicle=true");
+                    sb.AppendLine("ModelName=" + SanitizeValue(personalVehicle.ModelName));
+                    sb.AppendLine("DisplayName=" + SanitizeValue(personalVehicle.DisplayName));
+                    sb.AppendLine("BaseValue=" + Math.Max(0, personalVehicle.BaseValue));
+                    sb.AppendLine("Color1Index=" + personalVehicle.Color1Index);
+                    sb.AppendLine("Color2Index=" + personalVehicle.Color2Index);
+                    sb.AppendLine("SpecularIndex=" + personalVehicle.SpecularIndex);
+                    sb.AppendLine("IsBike=" + (personalVehicle.IsBike ? "true" : "false"));
+                    sb.AppendLine("IsDestroyed=" + (personalVehicle.IsDestroyed ? "true" : "false"));
+                    sb.AppendLine("EngineHealth=" + personalVehicle.EngineHealth.ToString("0.0", CultureInfo.InvariantCulture));
+                    sb.AppendLine("BodyHealth=" + personalVehicle.BodyHealth);
+                    sb.AppendLine();
+                }
+
                 string content = sb.ToString();
                 // Guardar copia global de respaldo + copia independiente por ranura SGTA4xx.
                 File.WriteAllText(rosterPath, content, Encoding.ASCII);
@@ -1450,15 +1489,14 @@ namespace PaidBodyguardsMod {
             }
         }
 
-        private void LoadRoster() {
-            LoadRosterFromFile(rosterPath, "Default");
-        }
-
         private void LoadRosterFromFile(string path, string slotName) {
+            CleanupPersonalVehicleTransientEntities();
             roster.Clear();
             fallenRoster.Clear();
+            agendaQueuedContactIds.Clear();
             contractsCompleted = 0;
             contractStreak = 0;
+            personalVehicle = new PersonalVehicleData();
             activeRosterSlot = string.IsNullOrEmpty(slotName) ? "Default" : slotName;
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
 
@@ -1522,6 +1560,8 @@ namespace PaidBodyguardsMod {
                     } else if (section == "Meta" && key == "ContractStreak") {
                         int parsedS;
                         if (int.TryParse(val, out parsedS) && parsedS >= 0) contractStreak = parsedS;
+                    } else if (section == "VehiculoPersonal") {
+                        ApplyPersonalVehicleField(personalVehicle, key, val);
                     } else if (current != null) {
                         ApplyContactField(current, key, val);
                     } else if (currentFallen != null) {
@@ -1543,6 +1583,9 @@ namespace PaidBodyguardsMod {
                     }
                     if (CanDoMedical(c) && c.MaxMedkits <= 0) {
                         c.MaxMedkits = initialMedkits;
+                    }
+                    if (CanDoMechanic(c) && c.MaxRepairKits <= 0) {
+                        c.MaxRepairKits = initialRepairKits;
                     }
                     // Compatibilidad: rosters viejos sin Arsenal.
                     EnsureArsenalFromLegacy(c);
@@ -1609,6 +1652,15 @@ namespace PaidBodyguardsMod {
                 case "MaxMedkits":
                     if (int.TryParse(val, out n)) c.MaxMedkits = ClampInt(n, 0, 10);
                     break;
+                case "RepairKits":
+                    if (int.TryParse(val, out n)) c.RepairKits = ClampInt(n, 0, 10);
+                    break;
+                case "MaxRepairKits":
+                    if (int.TryParse(val, out n)) c.MaxRepairKits = ClampInt(n, 0, 10);
+                    break;
+                case "RepairsDone":
+                    if (int.TryParse(val, out n)) c.RepairsDone = Math.Max(0, n);
+                    break;
                 case "Ammo":
                     if (int.TryParse(val, out n)) c.Ammo = ClampInt(n, 0, ammoMax);
                     break;
@@ -1652,6 +1704,26 @@ namespace PaidBodyguardsMod {
                 case "TimesDowned":
                     if (int.TryParse(val, out n)) c.TimesDowned = Math.Max(0, n);
                     break;
+            }
+        }
+
+        private void ApplyPersonalVehicleField(PersonalVehicleData pv, string key, string val) {
+            if (pv == null) return;
+            int n;
+            float fv;
+            bool b;
+            switch (key) {
+                case "HasVehicle": if (bool.TryParse(val, out b)) pv.HasVehicle = b; break;
+                case "ModelName": if (val.Length > 0) pv.ModelName = val; break;
+                case "DisplayName": if (val.Length > 0) pv.DisplayName = val; break;
+                case "BaseValue": if (int.TryParse(val, out n)) pv.BaseValue = Math.Max(0, n); break;
+                case "Color1Index": if (int.TryParse(val, out n)) pv.Color1Index = n; break;
+                case "Color2Index": if (int.TryParse(val, out n)) pv.Color2Index = n; break;
+                case "SpecularIndex": if (int.TryParse(val, out n)) pv.SpecularIndex = n; break;
+                case "IsBike": if (bool.TryParse(val, out b)) pv.IsBike = b; break;
+                case "IsDestroyed": if (bool.TryParse(val, out b)) pv.IsDestroyed = b; break;
+                case "EngineHealth": if (float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out fv)) pv.EngineHealth = ClampFloat(fv, 0.0f, 1000.0f); break;
+                case "BodyHealth": if (int.TryParse(val, out n)) pv.BodyHealth = ClampInt(n, 0, 1000); break;
             }
         }
 

@@ -1,53 +1,59 @@
-# PaidBodyguards v2.2.0 (GTA IV Complete Edition)
+# PaidBodyguards v2.3.0 (GTA IV Complete Edition)
 
 Mod avanzado e inmersivo de guardaespaldas de pago para **Grand Theft Auto IV Complete Edition (`1.2.0.59`)** usando **ScriptHookDotNet**.  
 Soporte **multi-idioma automático (Español / Inglés)** según el idioma de tu juego (`GET_CURRENT_LANGUAGE`), configurable en `PaidBodyguards.ini`.
 
 ---
 
-## Novedades de v2.2.0
-- **Escolta en vehículo robado (estilo GTA IV base)**: si arrancas en coche/moto y algún compañero no alcanza a subir o no cabe, busca un vehículo cercano y te escolta detrás en convoy (con etiqueta `/CAR` en el HUD y soporte para que varios rezagados compartan el coche de escolta).
-- **Conducción inteligente a waypoint + reagrupe ampliado**: control adaptativo de velocidad en curvas, tráfico y llegada al destino (sin estrellarse en modo rápido), rango de auto-reagrupe ampliado (`260 m` a pie / `380 m` en escolta) y protección contra apilamiento de guardias al guardar partida en piso franco.
-- **2 nuevos encargos infinitos + rachas y bonos tácticos**:
-  - **Robo de vehículo** (modelos de lujo por isla, posible alarma policial o persecución rival y pago según el estado del coche).
-  - **Intercepción de convoy** (furgoneta o blindado Stockade con escolta armada y saqueo trasero con `E`).
-  - **Racha persistente por partida (`SGTA4xx`)** hasta `+40%` y **bonos tácticos** (`+20%`/`+25%` por vehículo intacto, cero bajas o limpieza rápida).
-- **Taxis compartidos (hasta 3 compañeros en 1 taxi)**: selección múltiple y *"Llamar equipo disponible"* en `F10 > Agenda`, loteo rápido al pulsar `NumPad1` varias veces y carrito de contratación en el Reclutador para que todo el pedido llegue junto en el mismo taxi.
-- **Reclutadores mejorados**: escoltas con patrulla real y animaciones ambientales, icono en el mapa filtrado por isla (estilo piso franco) y nombres limpios.
-- **Recolección automática de armas del suelo + Munición x2 + Modo `A distancia` estricto**:
-  - Capacidad máxima de munición duplicada por familia de arma.
-  - Los guardias sin munición o solo-melee (como Vagabundos con bate) detectan armas de fuego tiradas en el suelo (`w_glock`..`w_psg1` y cadáveres), corren a recogerlas sin ser interrumpidos, las equipan al instante y las conservan en su arsenal/agenda.
-  - En estilo **`A distancia`**, los guardias sin arma de fuego guardan el bate y se resguardan junto a Niko hasta recoger un arma del suelo en lugar de cargar cuerpo a cuerpo.
-  - Corregido el falso aviso de *"Disciplina de fuego: guardias en espera"* en medio de tiroteos activos.
-- **Arquitectura modular (`src/` + `build.ps1`)**: código fuente refactorizado en 10 módulos `partial class` dentro de `src/` con compilación en un comando (`.\build.ps1`) hacia un único `PaidBodyguards.net.dll`.
+## Novedades de v2.3.0
+- **Sistema de Vehículo Personal único + Rol Mecánico**:
+  - **Catálogo de vehículos por isla** en los Reclutadores (`E > Vehiculos`) con precios reales leídos desde `handling.dat`, selector de **12 colores** e intercambio (*trade-in* 55%) manteniendo 1 único vehículo personal.
+  - **Entrega inteligente**: si tienes hueco en el equipo y contactos libres en Agenda, te lo trae un compañero (priorizando al **Mecánico**) que se une al escuadrón; si el equipo está lleno, lo entrega un **Mecánico externo** que se marcha después.
+  - **Reparaciones inmersivas con capó y llave inglesa (`AMB_SPANNER`)**: pulsa **`K`** (o `F10 > Vehiculos`) para que tu compañero **Mecánico** abra el capó, repare el motor durante `5.5 s`, gane XP/Lealtad y consuma un kit; o llama al **Mecánico externo** (llega en furgoneta y cobra tarifas realistas según `handling.dat` y el daño real). Si el vehículo personal se destruye, puedes recuperarlo por un 12% de su valor base.
+- **Aislamiento estricto por ranura de guardado (`SGTA4xx`)**:
+  - Eliminada la fuga de agendas entre partidas: huella estricta por dinero + ranura para que partidas antiguas o nuevas sin uso previo del mod arranquen limpias, detección de carga desde el menú de pausa, guardado por slot de `[VehiculoPersonal]`/`RepairKits` y botón manual *"Vaciar agenda actual"*.
+- **Rediseño de Reclutadores por isla**:
+  - 3 skins únicas y coherentes por isla (Broker, Bohan con *Hector 'El Jefe'*, Algonquin y Alderney — cero clones), progresión de roles balanceada y patrulla libre de escoltas (`3–12 m`, animaciones dinámicas).
+- **Editor in-game de Zonas de Encargos + Receptor en Robo de Vehículo + Spawneo seguro en callejones**:
+  - Nuevo editor en `F10 > Ajustes del mod > Editor de zonas de encargos` para ver coordenadas, añadir tu posición actual, mover, marcar GPS, teletransportarte y borrar puntos en **`[ZonasCombate]`**, **`[ZonasEntregas]`** y **`[EntregaRoboVehiculo]`** (con validación anti-agua).
+  - **Receptor en Robo de Vehículo**: espera en el punto marcado junto al Reclutador, recibe el coche y se lo lleva conduciendo por Liberty City.
+  - **Spawneo sin bugs en callejones**: respeto exacto a tus coordenadas guardadas, vehículos y cobertura con comprobación geométrica de paredes/orientación paralela al callejón, y enemigos que nacen en el punto seguro y se dispersan caminando en radio limitado (`2–8.5 m`) con animaciones naturales.
+- **Persecuciones estilo GTA IV base y Convoy dinámico**:
+  - Los vehículos perseguidores enemigos (4 puertas, drive-by de pasajeros, rubber-banding y recolocación anti-atasco detrás de Niko) ahora te persiguen con la misma intensidad que en el juego base.
+  - **Intercepción de convoy renovada**: el objetivo es eliminar a todos los ocupantes; al descubrirte, el camión/furgoneta **huye a toda velocidad** mientras el coche escolta rompe formación para atacarte y llegan **1–2 oleadas de refuerzos**.
+- **Convoy de escolta compacto y mejoras de HUD/UX**:
+  - Reagrupe vehicular de compañeros ajustado a **`140 m`** con catch-up más ágil.
+  - El HUD de compañeros se oculta automáticamente al apuntar/disparar desde un vehículo; al pulsar `.` dentro de un coche, sus etiquetas se fijan temporalmente sobre sus cabezas en tiempo real (`3.5 s`); y la animación de ceder munición (`NumPad7`) es exclusiva del compañero seleccionado.
+- **Arquitectura modular de 12 archivos (`src/` + `build.ps1`)**:
+  - Nuevo módulo `PaidBodyguards.PersonalVehicle.cs` y `PaidBodyguards.ContractSpots.cs`, limpieza completa de código muerto y descomposición de métodos extensos.
 
 ---
 
 ## Características principales
 
 ### Reclutadores por isla y progresión inmersiva
-- **4 Reclutadores en callejones** (1 por isla: **Broker**, **Bohan**, **Algonquin** y **Alderney**) con escoltas que patrullan y ejecutan animaciones, icono en el mapa por isla y diálogos al vender.
-- **Contratación y compras 100% presenciales**: acércate a un Reclutador y pulsa **`E`** para contratar personal (carrito hasta 3 en un mismo taxi), comprar armas/munición/botiquines o aceptar encargos.
-- **11 roles con progresión por isla**, desde **Vagabundo** (`$100`) hasta **Pesado**, **Francotirador** y **Elite**.
-- **Selector dedicado de skins (54 modelos verificados)** categorizados estrictamente por rol + nombres únicos coherentes por origen/skin.
+- **4 Reclutadores en callejones** (1 por isla: **Broker**, **Bohan**, **Algonquin** y **Alderney**) con 3 skins distintas por zona, escoltas que patrullan libremente y ejecutan animaciones, icono en el mapa por isla y diálogos al vender.
+- **Contratación y compras 100% presenciales**: acércate a un Reclutador y pulsa **`E`** para contratar personal (carrito hasta 3 en un mismo taxi), comprar tu vehículo personal, armas/munición/botiquines/kits de reparación o aceptar encargos.
+- **12 roles con progresión por isla**, desde **Vagabundo** (`$100`) y **Mecánico** hasta **Pesado**, **Francotirador** y **Élite**.
+- **Selector dedicado de skins (58 modelos verificados)** categorizados estrictamente por rol + nombres únicos coherentes por origen/skin.
 - **Precios de armas y munición 1:1 con GTA IV** + menú de suministros por compañero.
-- **Mover Reclutadores desde el juego**: `F10 > Ajustes del mod > Mover Reclutador cercano aqui` guarda la posición exacta en `[Reclutadores]` del INI.
+- **Mover Reclutadores y Zonas de Encargos desde el juego**: todo se guarda en `PaidBodyguards.ini` sin perder tus comentarios.
 
 ### Encargos y contratos infinitos (6 tipos)
-Aceptables desde cualquier Reclutador (**`E > Encargos y contratos`**), escalados por isla con racha y bonos tácticos:
+Aceptables desde cualquier Reclutador (**`E > Encargos y contratos`**), escalados por isla con racha (hasta `+40%`) y bonos tácticos:
 1. **Entrega de contrabando**: intercambio animado con el comprador, escoltas reactivos, posibles emboscadas o redadas policiales.
-2. **Limpieza de zona rival**: bandos en callejones, muelles y patios con coberturas, escena natural, líder que intenta huir y botín físico (`E`).
+2. **Limpieza de zona rival**: bandos en callejones, muelles y patios que patrullan su zona, coberturas seguras, líder que intenta huir y botín físico (`E`).
 3. **Escolta VIP**: traslada a un VIP mientras coches rivales te persiguen (ideal para drive-by).
 4. **Defender cargamento**: protege una mercancía durante 90 segundos contra 3 oleadas (ideal para táctica **Defender / HOLD**).
-5. **Robo de vehículo**: localiza y entrega un vehículo objetivo lidiando con alarma policial o persecución rival.
-6. **Intercepción de convoy**: detén un convoy blindado/furgoneta con escoltas armados y saquea la carga trasera (`E`).
+5. **Robo de vehículo**: localiza y entrega un vehículo objetivo al receptor del Reclutador lidiando con alarma policial o persecución rival.
+6. **Intercepción de convoy**: embosca una furgoneta o blindado Stockade con escolta armada que te ataca mientras el transporte huye y pide refuerzos.
 
 ### Sistema completo de escuadrón y persistencia
-- **Agendas independientes por ranura de guardado (`SGTA4xx`)** en `scripts\PaidBodyguards_Slots\SGTA4xx.ini` con detección automática y selector manual en `F10 > Agenda > Ranura de guardado`.
+- **Agendas y Vehículo Personal independientes por ranura de guardado (`SGTA4xx`)** en `scripts\PaidBodyguards_Slots\SGTA4xx.ini` con aislamiento estricto y selector manual en `F10 > Agenda > Ranura de guardado`.
 - **Niveles y XP (1–10)** (*Novato / Veterano / Experto / Leyenda*) con mejoras de vida, precisión, chaleco y descuento de sueldo al nivel 5.
 - **Moral y Lealtad (0–100%)** persistente con bono de precisión, quejas, penalización por fuego amigo y deserción.
-- **HUD flotante sin parpadeo** encima de cada compañero (compacto y con anti-solapamiento en vehículos) + **+150 diálogos contextuales** en Español e Inglés.
-- **Estilos de combate** (`*`: Ambos / A distancia / Melee), **velocidad de conducción** (`+`: Normal / Rápida), **animaciones en Defender**, **cesión de munición** (`NumPad7`), **estabilización con CPR** (`J`) y **Memorial de Caídos**.
+- **HUD flotante sin parpadeo** encima de cada compañero (ocultación automática al apuntar desde coche + fijado sobre cabezas al seleccionar con `.`) + **+150 diálogos contextuales** en Español e Inglés.
+- **Recolección automática de armas del suelo**, **escolta en vehículo robado (`/CAR`)**, **estilos de combate** (`*`), **velocidad de conducción** (`+`), **cesión de munición** (`NumPad7`), **estabilización con CPR** (`J`) y **Memorial de Caídos**.
 
 ---
 
@@ -65,14 +71,15 @@ Aceptables desde cualquier Reclutador (**`E > Encargos y contratos`**), escalado
 | Tecla | Acción |
 |---|---|
 | `F10` | Abrir / cerrar menú principal |
-| `E` | Hablar con Reclutador / Entregar paquete / Recoger botín |
+| `E` | Hablar con Reclutador / Entregar paquete o coche / Recoger botín |
+| `K` | Pedir reparación al compañero Mecánico (animación de capó y motor) |
 | `NumPad1` | Llamar contacto de la Agenda (pulsarlo varias veces en 3 s suma hasta 3 en el mismo taxi) |
-| `.` (Decimal) | Seleccionar siguiente compañero |
+| `.` (Decimal) | Seleccionar siguiente compañero (en coche muestra etiquetas sobre sus cabezas 3.5 s) |
 | `NumPad3` / `/` | Cambiar táctica global / táctica individual (Seguir / Defender / Agresivo / Pasivo) |
 | `*` (Multiply) | Cambiar estilo de combate (Ambos / A distancia / Melee) |
-| `NumPad6` | Pedir curación a Médico / Elite |
+| `NumPad6` | Pedir curación a Médico / Élite |
 | `J` | Estabilizar compañero caído |
-| `NumPad7` | Ceder munición al compañero seleccionado (con animación) |
+| `NumPad7` | Ceder munición al compañero seleccionado (con animación exclusiva) |
 | `NumPad8 / 5 / 4 / 2 / +` | Asiento / Poner conductor / Tomar volante / Conducir al waypoint / Velocidad Normal-Rápida |
 | `F9` | Mostrar / ocultar HUD flotante |
 | `F8` | Desbugear jugador (emergencia) |

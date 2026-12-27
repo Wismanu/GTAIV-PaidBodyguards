@@ -28,10 +28,15 @@ namespace PaidBodyguardsMod {
                 new SkinOption("M_Y_GenStreet_16", "Joven de barrio", false),
                 new SkinOption("M_Y_GenStreet_20", "Chico urbano", false),
                 new SkinOption("M_M_Trucker_01", "Camionero", false),
-                new SkinOption("M_Y_Mechanic_02", "Mecanico", false),
                 new SkinOption("M_Y_construct_01", "Obrero", false),
                 new SkinOption("F_Y_street_02", "Chica de barrio", true),
                 new SkinOption("F_Y_PEastEuro_01", "Vecina Broker", true)
+            };
+            tierSkins[GuardTier.Mechanic] = new SkinOption[] {
+                new SkinOption("M_Y_Mechanic_02", "Mecanico de taller", false),
+                new SkinOption("M_M_Factory_01", "Tecnico industrial", false),
+                new SkinOption("M_Y_construct_03", "Especialista de motor", false),
+                new SkinOption("M_Y_airworker", "Mecanico de pista", false)
             };
             tierSkins[GuardTier.Gang] = new SkinOption[] {
                 new SkinOption("M_Y_GAlb_Lo_01", "Albanes", false),
@@ -108,63 +113,71 @@ namespace PaidBodyguardsMod {
         private void InitFixerZones() {
             fixerZones.Clear();
 
-            // 1) Broker (Callejon enfrente de Hove Beach) - Nivel basico / callejero
+            // 1) Broker (Hove Beach - Barrio ruso / reclutas iniciales)
             FixerZone broker = new FixerZone();
             broker.Id = "Broker";
             broker.District = L("Broker (Callejon Hove Beach)", "Broker (Hove Beach Alley)");
             broker.FixerName = L("Boris 'El Contacto'", "Boris 'The Contact'");
-            broker.Subtitle = L("Reclutas basicos y suministros iniciales", "Entry-level muscle and starter gear");
+            broker.Subtitle = L("Reclutas de barrio, mecanico y suministros iniciales", "Neighborhood recruits, mechanic & starter gear");
             broker.Position = new Vector3(929.4f, -511.9f, 14.9f);
             broker.Heading = 266.5f;
             broker.FixerModel = "M_O_GRus_Hi_01";
-            broker.EscortModel = "M_Y_GRus_Lo_01";
-            broker.EscortWeapon = Weapon.SMG_Uzi;
-            broker.AvailableTiers = new GuardTier[] { GuardTier.Bum, GuardTier.Civilian, GuardTier.Gang, GuardTier.Fireman, GuardTier.Medic };
+            broker.Escort1Model = "M_Y_GRus_Lo_01";
+            broker.Escort2Model = "M_Y_GRus_Hi_02";
+            broker.Escort1Weapon = Weapon.SMG_Uzi;
+            broker.Escort2Weapon = Weapon.Handgun_Glock;
+            broker.AvailableTiers = new GuardTier[] { GuardTier.Bum, GuardTier.Civilian, GuardTier.Mechanic, GuardTier.Fireman, GuardTier.Medic };
             broker.MaxWeaponPackIndex = 2; // Pistola, Deagle, SMG
             fixerZones.Add(broker);
 
-            // 2) Bohan (Callejon South Bohan) - Nivel intermedio
+            // 2) Bohan (South Bohan - Pandillas callejeras / Spanish Lords & Hustlers)
             FixerZone bohan = new FixerZone();
             bohan.Id = "Bohan";
             bohan.District = L("Bohan (Callejon South Bohan)", "Bohan (South Bohan Alley)");
-            bohan.FixerName = L("Dante 'El Viejo'", "Dante 'The Vet'");
-            bohan.Subtitle = L("Especialistas intermedios y armamento medio", "Mid-tier specialists and heavier gear");
+            bohan.FixerName = L("Hector 'El Jefe'", "Hector 'The Boss'");
+            bohan.Subtitle = L("Pandilleros, tacticos urbanos y armamento medio", "Street muscle, urban specialists & mid-tier gear");
             bohan.Position = new Vector3(573.5f, 1425.0f, 14.3f);
             bohan.Heading = 180.0f;
-            bohan.FixerModel = "M_Y_bouncer_01";
-            bohan.EscortModel = "M_Y_bouncer_02";
-            bohan.EscortWeapon = Weapon.SMG_MP5;
-            bohan.AvailableTiers = new GuardTier[] { GuardTier.Gang, GuardTier.Cop, GuardTier.Troop, GuardTier.CombatMedic };
+            bohan.FixerModel = "M_Y_GLAT_Hi_01";
+            bohan.Escort1Model = "M_Y_GLAT_Lo_01";
+            bohan.Escort2Model = "M_Y_GAfr_Lo_01";
+            bohan.Escort1Weapon = Weapon.SMG_MP5;
+            bohan.Escort2Weapon = Weapon.Shotgun_Basic;
+            bohan.AvailableTiers = new GuardTier[] { GuardTier.Gang, GuardTier.Mechanic, GuardTier.Cop, GuardTier.Troop, GuardTier.CombatMedic };
             bohan.MaxWeaponPackIndex = 4; // hasta Escopeta y AK-47
             fixerZones.Add(bohan);
 
-            // 3) Algonquin (Callejon Chinatown) - Nivel profesional y elite
+            // 3) Algonquin (Centro - Mafia italiana y operaciones de alto nivel)
             FixerZone algonquin = new FixerZone();
             algonquin.Id = "Algonquin";
             algonquin.District = L("Algonquin (Callejon Chinatown)", "Algonquin (Chinatown Alley)");
             algonquin.FixerName = L("Marco 'El Trajeado'", "Marco 'The Suit'");
-            algonquin.Subtitle = L("Operadores tacticos, Elite y arsenal completo", "Tactical operators, Elite, and full arsenal");
+            algonquin.Subtitle = L("Sicarios profesionales, Francotiradores y Elite", "Professional hitmen, Snipers & Elite crew");
             algonquin.Position = new Vector3(114.5f, -582.0f, 14.8f);
             algonquin.Heading = 270.0f;
-            algonquin.FixerModel = "M_Y_GMaf_Hi_01";
-            algonquin.EscortModel = "M_Y_GMaf_Hi_02";
-            algonquin.EscortWeapon = Weapon.Rifle_M4;
-            algonquin.AvailableTiers = new GuardTier[] { GuardTier.Troop, GuardTier.CombatMedic, GuardTier.Heavy, GuardTier.Sniper, GuardTier.Elite };
+            algonquin.FixerModel = "M_O_MPMobBoss";
+            algonquin.Escort1Model = "M_Y_GMaf_Hi_01";
+            algonquin.Escort2Model = "M_M_FatMob_01";
+            algonquin.Escort1Weapon = Weapon.Rifle_M4;
+            algonquin.Escort2Weapon = Weapon.Handgun_DesertEagle;
+            algonquin.AvailableTiers = new GuardTier[] { GuardTier.Troop, GuardTier.CombatMedic, GuardTier.Sniper, GuardTier.Elite };
             algonquin.MaxWeaponPackIndex = 99; // todos los paquetes
             fixerZones.Add(algonquin);
 
-            // 4) Alderney (Callejon industrial Acter) - Operaciones pesadas y elite
+            // 4) Alderney (Acter Industrial - Contratistas pesados y mercenarios)
             FixerZone alderney = new FixerZone();
             alderney.Id = "Alderney";
             alderney.District = L("Alderney (Callejon Acter)", "Alderney (Acter Industrial Alley)");
             alderney.FixerName = L("Sergei 'El Tactico'", "Sergei 'The Tactician'");
-            alderney.Subtitle = L("Fuerza pesada, Francotiradores y Elite", "Heavy hitters, Snipers, and Elite crew");
+            alderney.Subtitle = L("Mercenarios pesados, Francotiradores y Elite industrial", "Heavy mercenaries, Snipers & industrial Elite");
             alderney.Position = new Vector3(-1265.0f, 240.0f, 10.2f);
             alderney.Heading = 0.0f;
-            alderney.FixerModel = "M_M_FBI";
-            alderney.EscortModel = "M_Y_Swat";
-            alderney.EscortWeapon = Weapon.Rifle_M4;
-            alderney.AvailableTiers = new GuardTier[] { GuardTier.Troop, GuardTier.CombatMedic, GuardTier.Heavy, GuardTier.Sniper, GuardTier.Elite };
+            alderney.FixerModel = "M_M_GunNut_01";
+            alderney.Escort1Model = "M_M_EE_Heavy_01";
+            alderney.Escort2Model = "M_Y_GBik_Hi_01";
+            alderney.Escort1Weapon = Weapon.Rifle_M4;
+            alderney.Escort2Weapon = Weapon.Shotgun_Baretta;
+            alderney.AvailableTiers = new GuardTier[] { GuardTier.Mechanic, GuardTier.Heavy, GuardTier.Sniper, GuardTier.Elite };
             alderney.MaxWeaponPackIndex = 99;
             fixerZones.Add(alderney);
 
@@ -345,6 +358,9 @@ namespace PaidBodyguardsMod {
         private void ConfigureFixerNpc(Ped p, Weapon w, float heading, bool isBoss) {
             if (!Exists(p)) return;
             try {
+                if (!isBoss) {
+                    try { GTA.Native.Function.Call("SET_CHAR_RANDOM_COMPONENT_VARIATION", p); } catch { }
+                }
                 p.Heading = heading;
                 p.Invincible = isBoss;
                 p.BlockPermanentEvents = true;
@@ -460,46 +476,62 @@ namespace PaidBodyguardsMod {
             Vector3 escPos = escort.Position;
             Vector3 otherPos = Exists(otherEscort) ? otherEscort.Position : Vector3.Zero;
 
-            for (int attempt = 0; attempt < 10; attempt++) {
+            // 1) Puntos libres por el patio/callejon (3m a 12m); el navmesh de GTA IV rodea esquinas/vallas automaticamente.
+            for (int attempt = 0; attempt < 12; attempt++) {
                 double ang = rng.NextDouble() * Math.PI * 2.0;
-                float radius = 2.2f + (float)(rng.NextDouble() * 3.8); // 2.2m a 6.0m alrededor del reclutador
+                float radius = 3.0f + (float)(rng.NextDouble() * 9.0);
                 Vector3 cand = new Vector3(
                     bossPos.X + (float)(Math.Cos(ang) * radius),
                     bossPos.Y + (float)(Math.Sin(ang) * radius),
                     bossPos.Z);
                 try {
                     float gz = World.GetGroundZ(cand);
-                    if (gz <= -50.0f || Math.Abs(gz - bossPos.Z) > 2.2f) continue;
+                    if (gz <= -50.0f || Math.Abs(gz - bossPos.Z) > 2.6f) continue;
                     cand.Z = gz + 0.1f;
 
-                    if (cand.DistanceTo(escPos) < 1.6f) continue;
-                    if (cand.DistanceTo(bossPos) < 1.8f) continue;
-                    if (otherPos != Vector3.Zero && cand.DistanceTo(otherPos) < 1.8f) continue;
+                    if (cand.DistanceTo(escPos) < 2.2f) continue;
+                    if (cand.DistanceTo(bossPos) < 2.0f) continue;
+                    if (otherPos != Vector3.Zero && cand.DistanceTo(otherPos) < 2.2f) continue;
 
-                    // Comprobar linea de vision despejada desde el reclutador y desde el propio escolta (no atravesar paredes)
-                    bool clearFromBoss = GTA.Native.Function.Call<bool>(
+                    // Comprobar que no quede dentro de un muro solido (sin bloquear por maleza/objetos pequenos).
+                    bool clearRoof = GTA.Native.Function.Call<bool>(
                         "IS_LINE_OF_SIGHT_CLEAR",
-                        bossPos.X, bossPos.Y, bossPos.Z + 0.8f,
-                        cand.X, cand.Y, cand.Z + 0.8f,
-                        true, false, false, true, false);
-                    if (!clearFromBoss) continue;
+                        cand.X, cand.Y, cand.Z + 1.6f,
+                        cand.X, cand.Y, cand.Z + 0.35f,
+                        true, false, false, false, false);
+                    if (!clearRoof) continue;
 
-                    bool clearFromEsc = GTA.Native.Function.Call<bool>(
-                        "IS_LINE_OF_SIGHT_CLEAR",
-                        escPos.X, escPos.Y, escPos.Z + 0.8f,
-                        cand.X, cand.Y, cand.Z + 0.8f,
-                        true, false, false, true, false);
-                    if (!clearFromEsc) continue;
+                    // En los primeros intentos preferir linea despejada desde el jefe; luego confiar en el navmesh.
+                    if (attempt < 6) {
+                        bool clearFromBoss = GTA.Native.Function.Call<bool>(
+                            "IS_LINE_OF_SIGHT_CLEAR",
+                            bossPos.X, bossPos.Y, bossPos.Z + 0.9f,
+                            cand.X, cand.Y, cand.Z + 0.9f,
+                            true, false, false, false, false);
+                        if (!clearFromBoss) continue;
+                    }
 
                     dest = cand;
                     return true;
+                } catch { }
+            }
+
+            // 2) Fallback: punto de acera/patio navegable cercano (<= 12m)
+            for (int attempt = 0; attempt < 4; attempt++) {
+                try {
+                    Vector3 probe = bossPos.Around(4.0f + (float)(rng.NextDouble() * 7.5));
+                    Vector3 pav = World.GetNextPositionOnPavement(probe);
+                    if (pav != Vector3.Zero && pav.DistanceTo(bossPos) >= 2.2f && pav.DistanceTo(bossPos) <= 12.5f && pav.DistanceTo(escPos) >= 2.0f && Math.Abs(pav.Z - bossPos.Z) <= 2.6f) {
+                        dest = pav;
+                        return true;
+                    }
                 } catch { }
             }
             return false;
         }
 
         private void UpdateSingleFixerEscort(
-            FixerZone z, Ped escort, Ped otherEscort, Vector3 homePos, float homeHeading,
+            FixerZone z, Ped escort, Ped otherEscort, Weapon escortWeapon, Vector3 homePos, float homeHeading,
             ref bool isWalking, ref Vector3 walkTarget, ref double walkTimeoutMs,
             ref double animTimerMs, ref int myAnimMode, int otherAnimMode, double stepMs) {
             if (!Exists(escort) || escort.isDead || escort.isInVehicle()) return;
@@ -508,11 +540,11 @@ namespace PaidBodyguardsMod {
             float distFromBoss = 0.0f;
             try { distFromBoss = escort.Position.DistanceTo(bossPos); } catch { return; }
 
-            // Si alguien lo empujo demasiado lejos (> 8.5m), regresar tranquilamente a la zona del reclutador
-            if (distFromBoss > 8.5f && !isWalking) {
+            // Si se alejo demasiado (> 15m), regresar tranquilamente a la zona del reclutador
+            if (distFromBoss > 15.0f && !isWalking) {
                 isWalking = true;
                 walkTarget = homePos;
-                walkTimeoutMs = 7000.0;
+                walkTimeoutMs = 9500.0;
                 try {
                     escort.BlockPermanentEvents = true;
                     escort.Task.ClearAll();
@@ -525,10 +557,9 @@ namespace PaidBodyguardsMod {
                 walkTimeoutMs -= stepMs;
                 float distToTarget = 999f;
                 try { distToTarget = escort.Position.DistanceTo(walkTarget); } catch { }
-                if (distToTarget <= 1.2f || walkTimeoutMs <= 0.0) {
+                if (distToTarget <= 1.35f || walkTimeoutMs <= 0.0) {
                     isWalking = false;
                     walkTimeoutMs = 0.0;
-                    // Orientar de cara hacia fuera / ligero angulo natural respecto al reclutador y empezar animacion
                     float standHeading = homeHeading;
                     try {
                         Vector3 away = escort.Position - bossPos;
@@ -536,25 +567,25 @@ namespace PaidBodyguardsMod {
                             standHeading = ComputeHeadingFromDelta(away.X, away.Y);
                         }
                     } catch { }
-                    myAnimMode = PlayFixerEscortAmbientAnim(escort, z.EscortWeapon, escort.Position, standHeading, otherAnimMode);
-                    animTimerMs = 14000.0 + rng.Next(10000);
+                    myAnimMode = PlayFixerEscortAmbientAnim(escort, escortWeapon, escort.Position, standHeading, otherAnimMode);
+                    animTimerMs = 6000.0 + rng.Next(6500);
                 }
                 return;
             }
 
             animTimerMs -= stepMs;
             if (animTimerMs <= 0.0) {
-                // 65% patrulla corta a un nuevo punto cercano (2-6m) y luego animacion; 35% cambia animacion aqui
+                // 80% patrulla libre a otro punto (3-12m) y luego animacion; 20% cambia animacion aqui
                 Vector3 nextSpot;
-                if (rng.Next(100) < 65 && TryPickFixerPatrolPoint(z, escort, otherEscort, out nextSpot)) {
+                if (rng.Next(100) < 80 && TryPickFixerPatrolPoint(z, escort, otherEscort, out nextSpot)) {
                     isWalking = true;
                     walkTarget = nextSpot;
-                    walkTimeoutMs = 6000.0;
+                    walkTimeoutMs = 9500.0;
                     try {
                         escort.BlockPermanentEvents = true;
                         escort.Task.ClearAll();
-                        if (rng.Next(100) < 40 && IsEquippableWeapon(z.EscortWeapon)) {
-                            escort.Weapons.Select(z.EscortWeapon);
+                        if (rng.Next(100) < 40 && IsEquippableWeapon(escortWeapon)) {
+                            escort.Weapons.Select(escortWeapon);
                         } else {
                             escort.Weapons.Select(Weapon.Unarmed);
                         }
@@ -568,8 +599,8 @@ namespace PaidBodyguardsMod {
                         Vector3 away = escort.Position - bossPos;
                         if (away.Length() > 0.3f) standHeading = ComputeHeadingFromDelta(away.X, away.Y);
                     } catch { }
-                    myAnimMode = PlayFixerEscortAmbientAnim(escort, z.EscortWeapon, escort.Position, standHeading, otherAnimMode);
-                    animTimerMs = 14000.0 + rng.Next(10000);
+                    myAnimMode = PlayFixerEscortAmbientAnim(escort, escortWeapon, escort.Position, standHeading, otherAnimMode);
+                    animTimerMs = 6000.0 + rng.Next(6500);
                 }
             }
         }
@@ -586,13 +617,14 @@ namespace PaidBodyguardsMod {
                     z.Escort1Walking = false;
                     z.Escort2Walking = false;
                     Ped[] escorts = new Ped[] { z.Escort1, z.Escort2 };
+                    Weapon[] weapons = new Weapon[] { z.Escort1Weapon, z.Escort2Weapon };
                     for (int k = 0; k < escorts.Length; k++) {
                         Ped ep = escorts[k];
                         if (!Exists(ep) || ep.isDead) continue;
                         try {
                             ep.BlockPermanentEvents = false;
                             ep.Task.ClearAll();
-                            if (IsEquippableWeapon(z.EscortWeapon)) ep.Weapons.Select(z.EscortWeapon);
+                            if (IsEquippableWeapon(weapons[k])) ep.Weapons.Select(weapons[k]);
                             ep.Task.FightAgainstHatedTargets(26.0f);
                         } catch { }
                     }
@@ -606,14 +638,14 @@ namespace PaidBodyguardsMod {
                 z.Escort2AnimTimerMs = 0.0;
             }
 
-            // Actualizar escolta 1 y escolta 2 (patrulla corta 2-6m + ciclo de animaciones)
+            // Actualizar escolta 1 y escolta 2 (patrulla libre 3-12m + ciclo dinamico de animaciones)
             UpdateSingleFixerEscort(
-                z, z.Escort1, z.Escort2, z.Escort1HomePos, z.Escort1HomeHeading,
+                z, z.Escort1, z.Escort2, z.Escort1Weapon, z.Escort1HomePos, z.Escort1HomeHeading,
                 ref z.Escort1Walking, ref z.Escort1WalkTarget, ref z.Escort1WalkTimeoutMs,
                 ref z.Escort1AnimTimerMs, ref z.Escort1AnimMode, z.Escort2AnimMode, stepMs);
 
             UpdateSingleFixerEscort(
-                z, z.Escort2, z.Escort1, z.Escort2HomePos, z.Escort2HomeHeading,
+                z, z.Escort2, z.Escort1, z.Escort2Weapon, z.Escort2HomePos, z.Escort2HomeHeading,
                 ref z.Escort2Walking, ref z.Escort2WalkTarget, ref z.Escort2WalkTimeoutMs,
                 ref z.Escort2AnimTimerMs, ref z.Escort2AnimMode, z.Escort1AnimMode, stepMs);
 
@@ -645,15 +677,16 @@ namespace PaidBodyguardsMod {
                 if (!Exists(boss)) return;
                 ConfigureFixerNpc(boss, Weapon.Unarmed, z.Heading, true);
 
-                Model escModel = ParseModel(z.EscortModel, "M_Y_BOUNCER_02");
-                Vector3 leftPos = boss.GetOffsetPosition(new Vector3(-1.55f, -0.35f, 0.0f));
-                Vector3 rightPos = boss.GetOffsetPosition(new Vector3(1.55f, -0.35f, 0.0f));
-                float leftHeading = (z.Heading + 16.0f) % 360.0f;
-                float rightHeading = (z.Heading - 16.0f + 360.0f) % 360.0f;
-                Ped e1 = SpawnPedWithFallback(escModel, leftPos);
-                Ped e2 = SpawnPedWithFallback(escModel, rightPos);
-                ConfigureFixerNpc(e1, z.EscortWeapon, leftHeading, false);
-                ConfigureFixerNpc(e2, z.EscortWeapon, rightHeading, false);
+                Model esc1Model = ParseModel(z.Escort1Model, "M_Y_GRus_Lo_01");
+                Model esc2Model = ParseModel(z.Escort2Model, "M_Y_GRus_Hi_02");
+                Vector3 leftPos = boss.GetOffsetPosition(new Vector3(-2.15f, -0.55f, 0.0f));
+                Vector3 rightPos = boss.GetOffsetPosition(new Vector3(2.25f, 0.35f, 0.0f));
+                float leftHeading = (z.Heading + 18.0f) % 360.0f;
+                float rightHeading = (z.Heading - 22.0f + 360.0f) % 360.0f;
+                Ped e1 = SpawnPedWithFallback(esc1Model, leftPos);
+                Ped e2 = SpawnPedWithFallback(esc2Model, rightPos);
+                ConfigureFixerNpc(e1, z.Escort1Weapon, leftHeading, false);
+                ConfigureFixerNpc(e2, z.Escort2Weapon, rightHeading, false);
 
                 z.FixerPed = boss;
                 z.Escort1 = e1;
@@ -672,13 +705,13 @@ namespace PaidBodyguardsMod {
                 z.Spawned = true;
                 z.HudGraceMs = 600.0;
 
-                // Arrancar inmediatamente con animaciones distintas e inmersivas (sin pasear al azar)
-                z.Escort1AnimMode = PlayFixerEscortAmbientAnim(e1, z.EscortWeapon, z.Escort1HomePos, z.Escort1HomeHeading, -1);
-                z.Escort2AnimMode = PlayFixerEscortAmbientAnim(e2, z.EscortWeapon, z.Escort2HomePos, z.Escort2HomeHeading, z.Escort1AnimMode);
-                z.Escort1AnimTimerMs = 14000.0 + rng.Next(10000);
-                z.Escort2AnimTimerMs = 19000.0 + rng.Next(10000);
+                // Arrancar escalonados para que los escoltas salgan a rondar enseguida al acercarse Niko
+                z.Escort1AnimMode = PlayFixerEscortAmbientAnim(e1, z.Escort1Weapon, z.Escort1HomePos, z.Escort1HomeHeading, -1);
+                z.Escort2AnimMode = PlayFixerEscortAmbientAnim(e2, z.Escort2Weapon, z.Escort2HomePos, z.Escort2HomeHeading, z.Escort1AnimMode);
+                z.Escort1AnimTimerMs = 2000.0 + rng.Next(1500);
+                z.Escort2AnimTimerMs = 5500.0 + rng.Next(2500);
                 PlayFixerBossAmbientAnim(z);
-                z.BossAnimTimerMs = 17000.0 + rng.Next(12000);
+                z.BossAnimTimerMs = 14000.0 + rng.Next(10000);
             } catch {
                 DespawnFixerZone(z);
             }
@@ -783,7 +816,8 @@ namespace PaidBodyguardsMod {
             }
             string cartHint = (fixerHireCart.Count > 0) ? (" [" + fixerHireCart.Count + L(" en pedido]", " in order]")) : (" (" + z.AvailableTiers.Length + L(" roles)", " roles)"));
             AddMenuEntry(L("Contratar personal", "Hire crew") + cartHint, z.FixerName + "\n" + z.Subtitle + L("\n\nEnter: elegir roles/skins (puedes sumar hasta 3 para que lleguen en el mismo taxi).", "\n\nEnter: pick roles/skins (add up to 3 to arrive together in one taxi)."), true, () => NavigateMenuTo("fixer_hire"), System.Drawing.Color.FromArgb(255, 140, 235, 255));
-            AddMenuEntry(L("Comprar suministros y armamento", "Buy weapons & supplies"), L("Compra armas de esta zona para tus companeros, municion y botiquines.", "Buy local weapons for your guards, ammo refills, and medkits."), true, () => NavigateMenuTo("fixer_supplies"), System.Drawing.Color.FromArgb(255, 255, 220, 130));
+            AddMenuEntry(L("Vehiculos (Comprar coche propio)", "Vehicles (Buy personal car)"), L("Catalogo de vehiculos exclusivos de " + z.Id + " con selector de color.\nNiko solo puede tener 1 vehiculo propio a la vez (descuento por intercambio si ya tienes uno).", "Local vehicle catalog for " + z.Id + " with paint selector.\nNiko can own 1 personal vehicle at a time (trade-in credit if replacing)."), true, () => NavigateMenuTo("fixer_vehicles"), System.Drawing.Color.FromArgb(255, 175, 255, 210));
+            AddMenuEntry(L("Comprar suministros y armamento", "Buy weapons & supplies"), L("Compra armas de esta zona para tus companeros, municion, botiquines y kits de reparacion.", "Buy local weapons for your guards, ammo refills, medkits, and repair kits."), true, () => NavigateMenuTo("fixer_supplies"), System.Drawing.Color.FromArgb(255, 255, 220, 130));
             string contractTag = (activeContract != null) ? L(" [ACTIVO]", " [ACTIVE]") : L(" (infinitos)", " (endless)");
             AddMenuEntry(L("Encargos y contratos", "Contracts & Jobs") + contractTag, L("Trabajos infinitos estilo Little Jacob en " + z.Id + ": entregas de contrabando (con posibles emboscadas/redadas) y asaltos a bandas.\nGana dinero, XP y lealtad para tu equipo.", "Endless Little Jacob-style jobs in " + z.Id + ": contraband deliveries (with possible ambushes/raids) and gang clearouts.\nEarn cash, XP, and loyalty for your crew."), true, () => NavigateMenuTo("fixer_contracts"), System.Drawing.Color.FromArgb(255, 140, 255, 165));
             AddMenuEntry(L("Despedirse / Cerrar", "Leave / Close"), L("Cerrar conversacion con ", "End conversation with ") + z.FixerName + (fixerHireCart.Count > 0 ? L(" (descarta el pedido sin cobrar).", " (discards pending order without charging).") : "."), true, CloseMenu);
@@ -794,6 +828,8 @@ namespace PaidBodyguardsMod {
             switch (tier) {
                 case GuardTier.Bum:
                     roleName = L("Vagabundo", "Bum"); cost = costRecruitBum; maxHp = healthBum; maxArm = armorBum; acc = accuracyBum; sal = salaryBum; w1 = weaponBum; w2 = Weapon.Unarmed; extra = L("El mas barato (melee)", "Cheapest muscle (melee)"); break;
+                case GuardTier.Mechanic:
+                    roleName = L("Mecanico", "Mechanic"); cost = costRecruitMechanic; maxHp = healthMechanic; maxArm = armorMechanic; acc = accuracyMechanic; sal = salaryMechanic; w1 = weaponMechanic; w2 = Weapon.Unarmed; extra = L("Repara vehiculos (" + initialRepairKits + " kits) y entrega tu coche", "Repairs vehicles (" + initialRepairKits + " kits) & delivers your car"); break;
                 case GuardTier.Gang:
                     roleName = L("Pandillero", "Gangster"); cost = costRecruitGang; maxHp = healthGang; maxArm = armorGang; acc = accuracyGang; sal = salaryGang; w1 = weaponGang; w2 = Weapon.Handgun_Glock; extra = L("Callejero armado", "Armed street fighter"); break;
                 case GuardTier.Fireman:
@@ -958,7 +994,17 @@ namespace PaidBodyguardsMod {
             GuardEntry g = activeGuards[fixerSupplyGuardIndex];
             EnsureArsenalFromLegacy(g.Contact);
             string meleeSlot = IsEquippableWeapon(g.Contact.MeleeWeapon) ? GetShortWeaponName(g.Contact.MeleeWeapon) : L("vacio", "empty");
-            AddMenuEntry(L("Arsenal: ", "Loadout: ") + BuildArsenalSummary(g.Contact), g.Contact.Name + " (" + g.Contact.RoleName + ")" + L("\nArmas de fuego: ", "\nFirearms: ") + g.Contact.Arsenal.Count + "/" + maxArsenal + " | Melee: " + meleeSlot + L("\nContacto: ", "\nContact: ") + activeFixerZone.FixerName, false, null, System.Drawing.Color.FromArgb(255, 255, 225, 140));
+            AddMenuEntry(L("Arsenal: ", "Loadout: ") + BuildArsenalSummary(g.Contact), g.Contact.Name + " (" + g.Contact.RoleName + ")" + L("\nArmas de fuego: ", "\nFirearms: ") + g.Contact.Arsenal.Count + "/" + maxArsenal + " | Melee: " + meleeSlot + (CanDoMechanic(g.Contact) ? (L("\nKits de reparacion: ", "\nRepair kits: ") + g.Contact.RepairKits + "/" + Math.Max(initialRepairKits, g.Contact.MaxRepairKits)) : "") + L("\nContacto: ", "\nContact: ") + activeFixerZone.FixerName, false, null, System.Drawing.Color.FromArgb(255, 255, 225, 140));
+
+            if (CanDoMechanic(g.Contact)) {
+                int maxRk = Math.Max(initialRepairKits, g.Contact.MaxRepairKits);
+                AddMenuEntry(
+                    L("Kit de reparacion +1 ($", "Repair Kit +1 ($") + costRepairKit + ") [" + g.Contact.RepairKits + "/" + maxRk + "]",
+                    L("Recarga 1 kit de reparacion de motor para " + g.Contact.Name + " (permite reparar coches sin coste de piezas).", "Refill 1 engine repair kit for " + g.Contact.Name + " (allows free field car repairs)."),
+                    true,
+                    () => ExecuteRecruiterPurchase(() => BuyRepairKitForGuard(fixerSupplyGuardIndex), true),
+                    System.Drawing.Color.FromArgb(255, 150, 255, 190));
+            }
 
             int maxPackIdx = Math.Min(weaponPacks.Count - 1, activeFixerZone.MaxWeaponPackIndex);
             for (int i = 0; i <= maxPackIdx; i++) {
@@ -1063,6 +1109,8 @@ namespace PaidBodyguardsMod {
                 contact.RecruitCost = cost;
                 contact.Medkits = kits;
                 contact.MaxMedkits = kits;
+                contact.RepairKits = (it.Tier == GuardTier.Mechanic) ? initialRepairKits : 0;
+                contact.MaxRepairKits = (it.Tier == GuardTier.Mechanic) ? initialRepairKits : 0;
                 contact.PrimaryWeapon = w1;
                 contact.SecondaryWeapon = w2;
                 contact.Ammo = GetInitialAmmoForWeapon(w1);

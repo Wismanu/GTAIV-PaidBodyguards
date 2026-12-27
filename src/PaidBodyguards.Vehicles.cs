@@ -407,15 +407,15 @@ namespace PaidBodyguardsMod {
             try {
                 if (!driverGuard.Ped.isInVehicle(driverGuard.EscortVehicle)) return false;
                 Vector3 playerPos = playerVeh.Position;
-                Vector3 behindProbe = playerVeh.GetOffsetPosition(new Vector3(0.0f, -65.0f, 0.0f));
+                Vector3 behindProbe = playerVeh.GetOffsetPosition(new Vector3(0.0f, -42.0f, 0.0f));
                 Vector3 nodePos;
                 float nodeHeading;
-                if (!TryFindOpenRoadNode(behindProbe, 0.5f, 45.0f, true, out nodePos, out nodeHeading)) {
-                    if (!TryFindOpenRoadNode(playerPos, 45.0f, 95.0f, true, out nodePos, out nodeHeading)) {
+                if (!TryFindOpenRoadNode(behindProbe, 0.5f, 30.0f, true, out nodePos, out nodeHeading)) {
+                    if (!TryFindOpenRoadNode(playerPos, 30.0f, 65.0f, true, out nodePos, out nodeHeading)) {
                         return false;
                     }
                 }
-                if (nodePos.DistanceTo(playerPos) < 35.0f) return false;
+                if (nodePos.DistanceTo(playerPos) < 26.0f) return false;
 
                 // Alinear el morro del coche escolta mirando hacia la posicion del jugador
                 float dx = playerPos.X - nodePos.X;
@@ -426,7 +426,7 @@ namespace PaidBodyguardsMod {
                 driverGuard.EscortVehicle.Position = new Vector3(nodePos.X, nodePos.Y, nodePos.Z + 0.35f);
                 driverGuard.EscortVehicle.Heading = headingToPlayer;
                 try {
-                    float matchSpd = Math.Min(Math.Max(playerVeh.Speed, 8.0f), 16.0f);
+                    float matchSpd = Math.Min(Math.Max(playerVeh.Speed, 12.0f), 22.0f);
                     GTA.Native.Function.Call("SET_CAR_FORWARD_SPEED", driverGuard.EscortVehicle, matchSpd);
                 } catch { }
                 driverGuard.EscortStuckMs = 0.0;
@@ -846,15 +846,19 @@ namespace PaidBodyguardsMod {
                 }
             }
 
-            if (g.EscortStuckMs >= 5000.0) {
-                if (g.EscortStuckMs >= 9000.0) {
+            if (g.EscortStuckMs >= 3000.0) {
+                if (distToPlayer > 45.0f && TryRepositionEscortCarBehindPlayer(g, playerVeh)) {
+                    g.EscortFollowTaskIssued = false;
+                    return;
+                }
+                if (g.EscortStuckMs >= 7500.0) {
                     CancelGuardEscort(g, true, true);
                     g.EscortRetryCooldownMs = 1200.0;
                     return;
                 }
                 try {
                     Vector3 backPos = ev.GetOffsetPosition(new Vector3(3.5f, -12.0f, 0.0f));
-                    GTA.Native.Function.Call("TASK_CAR_MISSION_COORS_TARGET", g.Ped, ev, backPos.X, backPos.Y, backPos.Z, 4, 8.0f, 2, 5, 10);
+                    GTA.Native.Function.Call("TASK_CAR_MISSION_COORS_TARGET", g.Ped, ev, backPos.X, backPos.Y, backPos.Z, 4, 9.0f, 2, 5, 10);
                     g.EscortFollowTaskIssued = false;
                 } catch { }
                 g.EscortLastHeading = curHeading;
@@ -874,11 +878,11 @@ namespace PaidBodyguardsMod {
             }
 
             float targetSpeed;
-            if (distToPlayer > 75.0f) targetSpeed = driveSpeedStraightMax;
-            else if (distToPlayer > 28.0f) targetSpeed = ClampFloat(playerSpeed + 7.0f, 16.0f, driveSpeedFast);
-            else targetSpeed = ClampFloat(playerSpeed + 2.0f, 9.0f, 22.0f);
-            if (turnDeg > 14.0f) targetSpeed = Math.Min(targetSpeed, 13.5f);
-            else if (turnDeg > 7.5f) targetSpeed = Math.Min(targetSpeed, 18.0f);
+            if (distToPlayer > 45.0f) targetSpeed = driveSpeedStraightMax;
+            else if (distToPlayer > 20.0f) targetSpeed = ClampFloat(playerSpeed + 9.0f, 18.0f, driveSpeedFast);
+            else targetSpeed = ClampFloat(playerSpeed + 3.0f, 10.0f, 23.0f);
+            if (turnDeg > 15.0f) targetSpeed = Math.Min(targetSpeed, 15.5f);
+            else if (turnDeg > 8.5f) targetSpeed = Math.Min(targetSpeed, 20.0f);
 
             if (!g.EscortFollowTaskIssued) {
                 IssueEscortFollowTask(g, ev, playerPos, targetSpeed);
