@@ -127,6 +127,8 @@ namespace PaidBodyguardsMod {
                 BuildPersonalVehicleSubmenuEntries();
             } else if (menuView == "ajustes") {
                 BuildAjustesMenuEntries();
+            } else if (menuView == "updates") {
+                BuildUpdatesMenuEntries();
             } else if (menuView == "contract_spots_root") {
                 BuildContractSpotsRootMenuEntries();
             } else if (menuView == "contract_spots_list") {
@@ -211,6 +213,10 @@ namespace PaidBodyguardsMod {
             AddMenuEntry(L("Vehiculos", "Vehicles"), L("Asientos, poner conductor, retomar volante, velocidad normal/rapida y waypoint.", "Seats, assign driver, take wheel, normal/fast driving, and waypoint."), true, () => NavigateMenuTo("vehiculos"));
             AddMenuEntry(L("Ajustes del mod", "Mod Settings"), L("HUD, disciplina de fuego, comentarios, auto-reagrupe, economia de misiones y desbugear.", "HUD, fire discipline, banter, auto-regroup, mission economy, and unbug."), true, () => NavigateMenuTo("ajustes"));
             AddMenuEntry(L("Info y Controles", "Info & Controls"), L("Resumen del equipo, registro de caidos en combate (" + fallenRoster.Count + ") y teclas rapidas.\nPara contratar o comprar suministros, visita un Reclutador (icono de persona en el mapa).", "Squad summary, fallen memorial (" + fallenRoster.Count + "), and hotkeys.\nVisit a Recruiter (person icon on map) to hire crew, buy gear, or take jobs."), true, () => NavigateMenuTo("info"));
+            if (IsUpdateAvailableOrArmed()) {
+                string updLabel = L("Actualizacion", "Update") + GetUpdateShortBadge();
+                AddMenuEntry(updLabel, L("Hay una nueva version de PaidBodyguards disponible en GitHub.\nPulsa Enter para ver novedades, descargar y aplicar al cerrar GTA IV o abrir el navegador.", "A new PaidBodyguards version is available on GitHub.\nPress Enter to view changelog, download & apply on exit, or open browser."), true, () => { updatesMenuReturnView = "main"; NavigateMenuTo("updates"); }, System.Drawing.Color.FromArgb(255, 255, 225, 105));
+            }
             AddMenuEntry(L("Cerrar", "Close"), L("Cerrar el menu (F10 / Esc).", "Close menu (F10 / Esc)."), true, CloseMenu);
         }
 
@@ -424,6 +430,7 @@ namespace PaidBodyguardsMod {
             AddMenuEntry(L("Economia misiones (progresiva): ", "Mission economy (progressive): ") + (enableMissionEconomy ? "ON" : "OFF"), L("Tramos progresivos: 0% hasta $" + economyFreeTierMax + " | -" + economyMidTierCutPct + "% hasta $" + economyMidTierMax + " | -" + economyHighTierCutPct + "% hasta $" + economyHighTierMax + " | -" + economyTopTierCutPct + "% mas de $" + economyHighTierMax + " (+" + economyLoyaltyBonus + " lealtad al equipo activo). Apagado por defecto.", "Progressive brackets: 0% up to $" + economyFreeTierMax + " | -" + economyMidTierCutPct + "% up to $" + economyMidTierMax + " | -" + economyHighTierCutPct + "% up to $" + economyHighTierMax + " | -" + economyTopTierCutPct + "% above $" + economyHighTierMax + " (+" + economyLoyaltyBonus + " squad loyalty). OFF by default."), true, ToggleMissionEconomy);
             AddMenuEntry(L("Mover Reclutador cercano aqui", "Move closest Recruiter here"), L("Coloca al Reclutador mas cercano (de tu isla actual) exactamente donde estas parado y guarda las coordenadas en el INI.", "Moves the closest Recruiter (current island) to your exact position/heading and saves it to the INI."), true, () => { CloseMenu(); MoveClosestRecruiterHere(); }, System.Drawing.Color.FromArgb(255, 160, 235, 255));
             AddMenuEntry(L("Editor de zonas de encargos", "Contract spots editor"), L("Ver coordenadas actuales de los encargos (Combate, Entregas/VIP y Entrega de Robo de vehiculo), marcarlas en GPS, inspeccionarlas, moverlas a tu posicion o anadir/borrar slots (guarda en PaidBodyguards.ini).", "View current job coordinates (Combat, Delivery/VIP, and Vehicle Theft drop-off), mark on GPS, inspect, move to your position, or add/delete slots (saved to PaidBodyguards.ini)."), true, () => NavigateMenuTo("contract_spots_root"), System.Drawing.Color.FromArgb(255, 145, 255, 175));
+            AddMenuEntry(L("Actualizaciones (v" + ModVersion + ")", "Updates (v" + ModVersion + ")") + GetUpdateShortBadge(), L("Comprueba nuevas versiones en GitHub, lee novedades y actualiza automaticamente al cerrar GTA IV (conservando intacta tu agenda y vehiculo personal).", "Check GitHub for new versions, view changelog, and auto-update when GTA IV exits (keeping your roster and personal vehicle intact)."), true, () => { updatesMenuReturnView = "ajustes"; NavigateMenuTo("updates"); }, IsUpdateAvailableOrArmed() ? System.Drawing.Color.FromArgb(255, 255, 225, 105) : System.Drawing.Color.FromArgb(255, 155, 230, 255));
             AddMenuEntry(L("Desbugear jugador (emergencia)", "Unbug player (emergency)"), L("Restaura control del jugador y limpia tareas si quedaste trabado. Tecla: ", "Restores player control and clears tasks if stuck. Hotkey: ") + keyUnbug + ".", true, TryUnbugPlayer, System.Drawing.Color.FromArgb(255, 255, 210, 120));
         }
 
@@ -761,7 +768,7 @@ namespace PaidBodyguardsMod {
 
         private void BuildEstadoMenuEntries() {
             AddMenuEntry(L("< Volver", "< Back"), L("Volver al menu principal.", "Return to main menu."), true, () => NavigateMenuTo("main"));
-            AddMenuEntry(L("Resumen", "Summary"), BuildEstadoInfo() + L("\n\nEquipo:\n", "\n\nSquad:\n") + BuildEquipoInfo() + L("\n\nTeclas rapidas: " + keyInteractFixer + " reclutador, " + keyShareAmmo + " ceder municion, " + keyMedicHeal + " medico, " + keyTactic + " tactica, " + keyCombatStyle + " estilo combate, " + keyCall + " llamar contacto, " + keyRevive + " estabilizar, " + keyMenu + " menu.", "\n\nHotkeys: " + keyInteractFixer + " recruiter, " + keyShareAmmo + " share ammo, " + keyMedicHeal + " medic, " + keyTactic + " tactic, " + keyCombatStyle + " combat style, " + keyCall + " call contact, " + keyRevive + " stabilize, " + keyMenu + " menu."), false, null);
+            AddMenuEntry(L("Resumen (v" + ModVersion + ")", "Summary (v" + ModVersion + ")"), "PaidBodyguards v" + ModVersion + " | " + BuildEstadoInfo() + L("\n\nEquipo:\n", "\n\nSquad:\n") + BuildEquipoInfo() + L("\n\nTeclas rapidas: " + keyInteractFixer + " reclutador, " + keyShareAmmo + " ceder municion, " + keyMedicHeal + " medico, " + keyTactic + " tactica, " + keyCombatStyle + " estilo combate, " + keyCall + " llamar contacto, " + keyRevive + " estabilizar, " + keyMenu + " menu.", "\n\nHotkeys: " + keyInteractFixer + " recruiter, " + keyShareAmmo + " share ammo, " + keyMedicHeal + " medic, " + keyTactic + " tactic, " + keyCombatStyle + " combat style, " + keyCall + " call contact, " + keyRevive + " stabilize, " + keyMenu + " menu."), false, null);
         }
 
         private void CallReserveContactByIndex(int reserveIndex) {

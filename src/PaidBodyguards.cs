@@ -467,6 +467,9 @@ namespace PaidBodyguardsMod {
                 // No precargar PaidBodyguards_Roster.ini global: esperar a que TryAutoSelectRosterSlotByFingerprint()
                 // identifique la ranura SGTA4xx exacta de la partida cargada (o inicie vacia si es una partida antigua).
                 InitSaveMonitor();
+                if (enableUpdateCheck) {
+                    StartUpdateCheckAsync(false);
+                }
             } catch (Exception ex) {
                 try { Game.DisplayText("PaidBodyguards: error de config: " + ex.Message, 6000); } catch { }
             }
@@ -783,6 +786,9 @@ namespace PaidBodyguardsMod {
             }
             destroyedRecoveryPct = ClampInt(cfg.GetValueInteger("PorcentajeRecuperacionDestruido", "VehiculoPersonal", 12), 3, 50);
             vehicleTradeInPct = ClampInt(cfg.GetValueInteger("PorcentajeIntercambio", "VehiculoPersonal", 55), 10, 85);
+
+            // Actualizaciones en GitHub
+            enableUpdateCheck = cfg.GetValueBool("ComprobarActualizaciones", "Actualizaciones", true);
         }
 
 
@@ -1003,6 +1009,7 @@ namespace PaidBodyguardsMod {
                 UpdatePersonalVehicleState(deltaMs);
                 UpdatePersonalVehicleDelivery(deltaMs);
                 UpdateMechanicRepair(deltaMs);
+                UpdateAutoUpdaterTick(deltaMs);
 
                 // Sincronizar estado real (HP/armadura/municion) para HUD y agenda.
                 if (activeGuards.Count > 0) {
@@ -1053,6 +1060,7 @@ namespace PaidBodyguardsMod {
             else if (menuView == "contract_spots_item") NavigateMenuTo("contract_spots_list");
             else if (menuView == "contract_spots_list" || menuView == "contract_spots_theft") NavigateMenuTo("contract_spots_root");
             else if (menuView == "contract_spots_root") NavigateMenuTo("ajustes");
+            else if (menuView == "updates") NavigateMenuTo(string.IsNullOrEmpty(updatesMenuReturnView) ? "ajustes" : updatesMenuReturnView);
             else if (menuView == "agenda_slots") NavigateMenuTo("agenda");
             else if (menuView == "controles" || menuView == "estado" || menuView == "caidos") NavigateMenuTo("info");
             else if (menuView != "main") NavigateMenuTo("main");
