@@ -106,8 +106,12 @@ namespace PaidBodyguardsMod {
             p.SetPathfinding(true, true, true);
             p.RelationshipGroup = RelationshipGroup.Player;
             p.ChangeRelationship(RelationshipGroup.Player, Relationship.Companion);
+            try {
+                if (Player.WantedLevel >= 2) p.ChangeRelationship(RelationshipGroup.Cop, Relationship.Hate);
+            } catch { }
             p.CantBeDamagedByRelationshipGroup(RelationshipGroup.Player, true);
             p.AlwaysDiesOnLowHealth = false;
+            ApplyGuardCoverProfile(p, true, true, true, true);
             try {
                 GTA.Native.Function.Call("SET_CHAR_WILL_MOVE_WHEN_INJURED", p, false);
             } catch {
@@ -160,7 +164,20 @@ namespace PaidBodyguardsMod {
 
         private int GetPackAmmoForWeapon(Weapon w) {
             int max = GetMaxAmmoForWeapon(w);
-            return ClampInt(Math.Max(ammoPerPurchase, (int)(max * 0.45f)), 1, max);
+            int pack;
+            // Tamano exacto de cargador en WeaponInfo.xml y tiendas clandestinas de GTA IV:
+            if (w == Weapon.Handgun_Glock) pack = 17;
+            else if (w == Weapon.Handgun_DesertEagle) pack = 9;
+            else if (w == Weapon.SMG_Uzi) pack = 50;
+            else if (w == Weapon.SMG_MP5) pack = 30;
+            else if (w == Weapon.Shotgun_Basic) pack = 8;
+            else if (w == Weapon.Shotgun_Baretta) pack = 10;
+            else if (w == Weapon.Rifle_AK47) pack = 30;
+            else if (w == Weapon.Rifle_M4) pack = 30;
+            else if (w == Weapon.SniperRifle_M40A1) pack = 5;
+            else if (w == Weapon.SniperRifle_Basic) pack = 10;
+            else pack = ammoPerPurchase;
+            return ClampInt(pack, 1, max);
         }
 
         private int GetWeaponRank(Weapon w) {
@@ -686,20 +703,24 @@ namespace PaidBodyguardsMod {
                     Vehicle nearV = World.GetClosestVehicle(pos, 7.0f);
                     if (nearV != null && Exists(nearV)) return false;
                 }
-                float z = pos.Z + 0.9f;
-                int clearDirs = 0;
-                float[] dxs = new float[] { 5.5f, -5.5f, 0.0f, 0.0f };
-                float[] dys = new float[] { 0.0f, 0.0f, 5.5f, -5.5f };
+
+                // 1) Comprobar area despejada con nativa oficial de GTA IV IS_AREA_OCCUPIED (0x5BE1238D).
+                bool blocked = GTA.Native.Function.Call<bool>(
+                    "IS_AREA_OCCUPIED",
+                    pos.X - 2.6f, pos.Y - 2.6f, pos.Z + 0.55f,
+                    pos.X + 2.6f, pos.Y + 2.6f, pos.Z + 2.25f,
+                    false, checkNearbyVehicles, false, true, false);
+                if (blocked) return false;
+
+                // 2) Comprobar suelo continuo y nivelado en 4 direcciones a 4.5m (descarta patios cerrados o muros pegados).
+                float[] dxs = new float[] { 4.5f, -4.5f, 0.0f, 0.0f };
+                float[] dys = new float[] { 0.0f, 0.0f, 4.5f, -4.5f };
+                int flatDirs = 0;
                 for (int k = 0; k < 4; k++) {
-                    bool clear = GTA.Native.Function.Call<bool>(
-                        "IS_LINE_OF_SIGHT_CLEAR",
-                        pos.X, pos.Y, z,
-                        pos.X + dxs[k], pos.Y + dys[k], z,
-                        true, false, false, true, false);
-                    if (clear) clearDirs++;
+                    float gz = World.GetGroundZ(new Vector3(pos.X + dxs[k], pos.Y + dys[k], pos.Z + 2.2f));
+                    if (gz > -50.0f && Math.Abs(gz - pos.Z) <= 1.35f) flatDirs++;
                 }
-                // Exigir las 4 direcciones libres a 5.5m para asegurar avenida/calle ancha (nunca callejones ni patios).
-                return clearDirs == 4;
+                return flatDirs == 4;
             } catch {
                 return false;
             }
@@ -755,6 +776,84 @@ namespace PaidBodyguardsMod {
             return false;
         }
 
+        private bool TryFindOpenRoadNodeFacingTarget(Vector3 refPos, float minDist, float maxDist, bool checkVehicles, Vector3 targetPos, out Vector3 nodePos, out float nodeHeading) {
+            nodePos = Vector3.Zero;
+            nodeHeading = 0.0f;
+
+            Vector3 fallbackPos = Vector3.Zero;
+            float fallbackHeading = 0.0f;
+            float bestAngleErr = 999.0f;
+
+            int attempts = 16;
+            for (int attempt = 0; attempt < attempts; attempt++) {
+                float radius = Math.Max(minDist + 6.0f, 36.0f) + (attempt % 5) * 10.0f;
+                double ang = (attempt * (Math.PI * 2.0 / attempts)) + (rng.NextDouble() * 0.45);
+                Vector3 probe = new Vector3(
+                    refPos.X + (float)(Math.Cos(ang) * radius),
+                    refPos.Y + (float)(Math.Sin(ang) * radius),
+                    refPos.Z);
+
+                Vector3 candidate = Vector3.Zero;
+                float laneHeading = 0.0f;
+                bool hasLaneH = false;
+                try {
+                    GTA.Native.Pointer px = typeof(float);
+                    GTA.Native.Pointer py = typeof(float);
+                    GTA.Native.Pointer pz = typeof(float);
+                    GTA.Native.Pointer ph = typeof(float);
+                    bool ok = GTA.Native.Function.Call<bool>(
+                        "GET_CLOSEST_CAR_NODE_WITH_HEADING",
+                        probe.X, probe.Y, probe.Z, px, py, pz, ph);
+                    if (ok) {
+                        candidate = new Vector3((float)px, (float)py, (float)pz);
+                        laneHeading = (float)ph;
+                        hasLaneH = true;
+                    }
+                } catch { }
+
+                if (candidate == Vector3.Zero) {
+                    try { candidate = World.GetNextPositionOnStreet(probe); } catch { }
+                }
+                if (candidate == Vector3.Zero) continue;
+
+                float d = candidate.DistanceTo(refPos);
+                if (d < minDist || d > maxDist) continue;
+                if (Math.Abs(candidate.Z - refPos.Z) > 5.0f) continue;
+                if (!IsOpenStreetForVehicle(candidate, checkVehicles)) continue;
+
+                float hToTarget = ComputeHeadingFromDelta(targetPos.X - candidate.X, targetPos.Y - candidate.Y);
+                if (hToTarget < 0.0f) hToTarget += 360.0f;
+
+                if (hasLaneH) {
+                    float err = AbsAngleDelta(laneHeading, hToTarget);
+                    // Preferir un carril cuyo sentido nativo ya venga directo hacia Niko (<= 75 grados).
+                    if (err <= 75.0f) {
+                        nodePos = candidate;
+                        nodeHeading = laneHeading;
+                        return true;
+                    }
+                    // Si el carril iba en direccion opuesta, orientarlo paralelo a la calle pero apuntando hacia Niko.
+                    float alignedH = (err > 95.0f) ? ((laneHeading + 180.0f) % 360.0f) : laneHeading;
+                    float alignedErr = AbsAngleDelta(alignedH, hToTarget);
+                    if (alignedErr < bestAngleErr) {
+                        bestAngleErr = alignedErr;
+                        fallbackPos = candidate;
+                        fallbackHeading = alignedH;
+                    }
+                } else if (fallbackPos == Vector3.Zero) {
+                    fallbackPos = candidate;
+                    fallbackHeading = hToTarget;
+                }
+            }
+
+            if (fallbackPos != Vector3.Zero) {
+                nodePos = fallbackPos;
+                nodeHeading = fallbackHeading;
+                return true;
+            }
+            return false;
+        }
+
         private string JoinContactNames(List<GuardContact> contacts) {
             if (contacts == null || contacts.Count == 0) return "";
             if (contacts.Count == 1) return contacts[0].Name;
@@ -800,7 +899,7 @@ namespace PaidBodyguardsMod {
             try {
                 Vector3 streetPos;
                 float streetHeading;
-                if (!TryFindOpenRoadNode(playerPos, 30.0f, 95.0f, true, out streetPos, out streetHeading)) {
+                if (!TryFindOpenRoadNodeFacingTarget(playerPos, 30.0f, 95.0f, true, playerPos, out streetPos, out streetHeading)) {
                     return false;
                 }
 
@@ -870,10 +969,10 @@ namespace PaidBodyguardsMod {
                 }
 
                 try {
-                    driver.Task.DriveTo(taxi, dropOff, 18.0f, true);
+                    driver.Task.DriveTo(taxi, dropOff, 24.0f, true);
                 } catch {
                     try {
-                        GTA.Native.Function.Call("TASK_CAR_DRIVE_TO_COORD", driver, taxi, dropOff.X, dropOff.Y, dropOff.Z, 18.0f, 0, 0, 1, 8.0f, -1);
+                        GTA.Native.Function.Call("TASK_CAR_DRIVE_TO_COORD", driver, taxi, dropOff.X, dropOff.Y, dropOff.Z, 24.0f, 0, 0, 1, 8.0f, -1);
                     } catch { }
                 }
 
@@ -1340,31 +1439,78 @@ namespace PaidBodyguardsMod {
             if (!enablePersistence) return;
             if (!saveMonitorInitialized) InitSaveMonitor();
 
-            saveCheckElapsedMs += deltaMs;
-            if (saveCheckElapsedMs < 2000.0) return;
-            saveCheckElapsedMs = 0.0;
-
-            string latestSlot;
-            DateTime latest = GetLatestGameSaveWriteUtc(out latestSlot);
-            if (latest == DateTime.MinValue) return;
-
-            if (lastKnownGameSaveWriteUtc == DateTime.MinValue) {
-                lastKnownGameSaveWriteUtc = latest;
-                return;
+            // 1) Procesar resultado del escaneo en segundo plano (sin bloquear el hilo del script con I/O en OneDrive).
+            DateTime latest = DateTime.MinValue;
+            string latestSlot = "";
+            lock (saveScanLock) {
+                latest = bgLatestSaveWriteUtc;
+                latestSlot = bgLatestSaveSlot;
             }
 
-            if (latest > lastKnownGameSaveWriteUtc) {
-                lastKnownGameSaveWriteUtc = latest;
-                try {
-                    SyncActiveContacts();
-                    if (!string.IsNullOrEmpty(latestSlot)) {
-                        activeRosterSlot = latestSlot;
+            if (latest != DateTime.MinValue) {
+                if (lastKnownGameSaveWriteUtc == DateTime.MinValue) {
+                    lastKnownGameSaveWriteUtc = latest;
+                } else if (latest > lastKnownGameSaveWriteUtc) {
+                    lastKnownGameSaveWriteUtc = latest;
+                    try {
+                        SyncActiveContacts();
+                        if (!string.IsNullOrEmpty(latestSlot)) {
+                            activeRosterSlot = latestSlot;
+                        }
+                        SaveRoster(activeRosterSlot);
+                        ShowMessage(L("Agenda guardada en ranura ", "Roster saved to slot ") + activeRosterSlot + ".", 2200);
+                    } catch {
                     }
-                    SaveRoster(activeRosterSlot);
-                    ShowMessage(L("Agenda guardada en ranura ", "Roster saved to slot ") + activeRosterSlot + ".", 2200);
-                } catch {
                 }
             }
+
+            // 2) Lanzar siguiente comprobacion de carpetas de guardado en ThreadPool cada 2.5s.
+            saveCheckElapsedMs += deltaMs;
+            if (saveCheckElapsedMs < 2500.0) return;
+            saveCheckElapsedMs = 0.0;
+
+            bool shouldStart = false;
+            lock (saveScanLock) {
+                if (!saveScanInFlight) {
+                    saveScanInFlight = true;
+                    shouldStart = true;
+                }
+            }
+            if (!shouldStart) return;
+
+            string[] dirsCopy = saveWatchDirs.ToArray();
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate {
+                DateTime foundLatest = DateTime.MinValue;
+                string foundSlot = "";
+                try {
+                    for (int i = 0; i < dirsCopy.Length; i++) {
+                        string dir = dirsCopy[i];
+                        try {
+                            if (!Directory.Exists(dir)) continue;
+                            string[] files = Directory.GetFiles(dir);
+                            for (int f = 0; f < files.Length; f++) {
+                                string name = Path.GetFileName(files[f]);
+                                bool looksSave = (name != null && name.ToUpperInvariant().StartsWith("SGTA"));
+                                if (!looksSave) continue;
+                                DateTime wt = File.GetLastWriteTimeUtc(files[f]);
+                                if (wt > foundLatest) {
+                                    foundLatest = wt;
+                                    foundSlot = Path.GetFileNameWithoutExtension(name).ToUpperInvariant();
+                                }
+                            }
+                        } catch {
+                        }
+                    }
+                } catch {
+                }
+                lock (saveScanLock) {
+                    if (foundLatest > bgLatestSaveWriteUtc) {
+                        bgLatestSaveWriteUtc = foundLatest;
+                        bgLatestSaveSlot = foundSlot;
+                    }
+                    saveScanInFlight = false;
+                }
+            });
         }
 
         private void SaveRoster() {
@@ -1461,6 +1607,18 @@ namespace PaidBodyguardsMod {
                 }
 
                 if (personalVehicle != null && personalVehicle.HasVehicle) {
+                    if (Exists(activePersonalVehicle) && !personalVehicle.IsDestroyed) {
+                        try {
+                            Vector3 pvPos = activePersonalVehicle.Position;
+                            personalVehicle.HasLastParkedPos = true;
+                            personalVehicle.LastParkedX = pvPos.X;
+                            personalVehicle.LastParkedY = pvPos.Y;
+                            personalVehicle.LastParkedZ = pvPos.Z;
+                            personalVehicle.LastParkedHeading = activePersonalVehicle.Heading;
+                            int curC1 = activePersonalVehicle.Color.Index;
+                            if (curC1 >= 0) personalVehicle.Color1Index = curC1;
+                        } catch { }
+                    }
                     sb.AppendLine("[VehiculoPersonal]");
                     sb.AppendLine("HasVehicle=true");
                     sb.AppendLine("ModelName=" + SanitizeValue(personalVehicle.ModelName));
@@ -1473,6 +1631,21 @@ namespace PaidBodyguardsMod {
                     sb.AppendLine("IsDestroyed=" + (personalVehicle.IsDestroyed ? "true" : "false"));
                     sb.AppendLine("EngineHealth=" + personalVehicle.EngineHealth.ToString("0.0", CultureInfo.InvariantCulture));
                     sb.AppendLine("BodyHealth=" + personalVehicle.BodyHealth);
+                    sb.AppendLine("HasLastParkedPos=" + (personalVehicle.HasLastParkedPos ? "true" : "false"));
+                    if (personalVehicle.HasLastParkedPos) {
+                        sb.AppendLine("LastParkedX=" + personalVehicle.LastParkedX.ToString("0.00", CultureInfo.InvariantCulture));
+                        sb.AppendLine("LastParkedY=" + personalVehicle.LastParkedY.ToString("0.00", CultureInfo.InvariantCulture));
+                        sb.AppendLine("LastParkedZ=" + personalVehicle.LastParkedZ.ToString("0.00", CultureInfo.InvariantCulture));
+                        sb.AppendLine("LastParkedHeading=" + personalVehicle.LastParkedHeading.ToString("0.0", CultureInfo.InvariantCulture));
+                    }
+                    if (personalVehicle.PendingDuplicateCleanup && !string.IsNullOrEmpty(personalVehicle.CleanupModelName)) {
+                        sb.AppendLine("PendingDuplicateCleanup=true");
+                        sb.AppendLine("CleanupModelName=" + SanitizeValue(personalVehicle.CleanupModelName));
+                        sb.AppendLine("CleanupColor1Index=" + personalVehicle.CleanupColor1Index);
+                        sb.AppendLine("CleanupPosX=" + personalVehicle.CleanupPosX.ToString("0.00", CultureInfo.InvariantCulture));
+                        sb.AppendLine("CleanupPosY=" + personalVehicle.CleanupPosY.ToString("0.00", CultureInfo.InvariantCulture));
+                        sb.AppendLine("CleanupPosZ=" + personalVehicle.CleanupPosZ.ToString("0.00", CultureInfo.InvariantCulture));
+                    }
                     sb.AppendLine();
                 }
 
@@ -1724,6 +1897,17 @@ namespace PaidBodyguardsMod {
                 case "IsDestroyed": if (bool.TryParse(val, out b)) pv.IsDestroyed = b; break;
                 case "EngineHealth": if (float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out fv)) pv.EngineHealth = ClampFloat(fv, 0.0f, 1000.0f); break;
                 case "BodyHealth": if (int.TryParse(val, out n)) pv.BodyHealth = ClampInt(n, 0, 1000); break;
+                case "HasLastParkedPos": if (bool.TryParse(val, out b)) pv.HasLastParkedPos = b; break;
+                case "LastParkedX": if (float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out fv)) pv.LastParkedX = fv; break;
+                case "LastParkedY": if (float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out fv)) pv.LastParkedY = fv; break;
+                case "LastParkedZ": if (float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out fv)) pv.LastParkedZ = fv; break;
+                case "LastParkedHeading": if (float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out fv)) pv.LastParkedHeading = fv; break;
+                case "PendingDuplicateCleanup": if (bool.TryParse(val, out b)) pv.PendingDuplicateCleanup = b; break;
+                case "CleanupModelName": if (val.Length > 0) pv.CleanupModelName = val; break;
+                case "CleanupColor1Index": if (int.TryParse(val, out n)) pv.CleanupColor1Index = n; break;
+                case "CleanupPosX": if (float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out fv)) pv.CleanupPosX = fv; break;
+                case "CleanupPosY": if (float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out fv)) pv.CleanupPosY = fv; break;
+                case "CleanupPosZ": if (float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out fv)) pv.CleanupPosZ = fv; break;
             }
         }
 

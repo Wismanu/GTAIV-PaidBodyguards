@@ -23,7 +23,13 @@ namespace PaidBodyguardsMod {
         private List<WeaponPack> weaponPacks = new List<WeaponPack>();
         private DateTime lastTickUtc = DateTime.UtcNow;
         private bool startupNoticeShown = false;
-        private int startupWaitTicks = 0;
+        private double startupNoticeElapsedMs = 0.0;
+        private double mainTickAccumMs = 0.0;
+        private double scavengeObjectsCooldownMs = 0.0;
+        private readonly object saveScanLock = new object();
+        private bool saveScanInFlight = false;
+        private DateTime bgLatestSaveWriteUtc = DateTime.MinValue;
+        private string bgLatestSaveSlot = "";
         private bool callPending = false;
         private double callRemainingMs = 0.0;
         private List<GuardContact> pendingCallContacts = new List<GuardContact>();
@@ -112,6 +118,9 @@ namespace PaidBodyguardsMod {
         private string menuView = "main"; // main, agenda, suministros, acciones, vehiculos, ajustes, info, caidos, equipo, estado, guard_actions, fixer_main, fixer_hire, fixer_supplies
         private int menuSelectedGuardIndex = -1;
         private List<MenuEntry> menuEntries = new List<MenuEntry>();
+        private MenuEntry[] menuEntriesSnapshot = new MenuEntry[0];
+        private string cachedMenuStatusLine = "";
+        private double menuStatusRefreshMs = 0.0;
         private bool menuControlLocked = false;
 
         // Zonas de Fixers / Reclutadores (1 por isla) + catalogo de skins por tier
@@ -148,11 +157,15 @@ namespace PaidBodyguardsMod {
 
         // HUD de companeros
         private bool showGuardHud = true;
+        private bool hudGuardBottomRight = false;
         private bool hideGuardHudForVehicleAim = false;
         private double vehicleAimHudHideMs = 0.0;
         private double vehSelectHeadHudMs = 0.0;
         private int maxArsenal = 4;
         private bool fireDisciplineEnabled = true;
+        private bool vehicleDisciplineEnabled = true;
+        private double vehicleThreatGraceMs = 0.0;
+        private double vehDisciplineScanMs = 0.0;
         private bool banterEnabled = true;
         private int groupFormation = -1;
         private float groupFormationSpacing = 3.0f;
@@ -174,6 +187,7 @@ namespace PaidBodyguardsMod {
         private bool interiorFadeDetached = false;
         private bool isGamePaused = false;
         private bool isPlayerReady = false;
+        private bool playerWasDownOrNotPlaying = false;
         private bool anyFixerSpawned = false;
         private List<System.Drawing.RectangleF> hudDrawnBoxes = new List<System.Drawing.RectangleF>(4);
 
@@ -191,18 +205,22 @@ namespace PaidBodyguardsMod {
         private float autoRegroupDistance = 260.0f;
         private bool enableEscortVehicles = true;
         private float escortRegroupDistance = 140.0f;
-        private float driveSpeedNormal = 15.0f;
-        private float driveSpeedFast = 24.5f;
-        private float driveSpeedStraightMax = 27.5f;
+        private float driveSpeedNormal = 22.0f;
+        private float driveSpeedFast = 36.0f;
+        private float driveSpeedStraightMax = 45.0f;
         private double weaponSwitchScanMs = 0.0;
         private double scavengeScanMs = 0.0;
         private List<Ped> lootedDeadPeds = new List<Ped>();
+        private List<int> ignoredEmptyWeaponObjHandles = new List<int>();
+        private List<Vector3> lootedGroundWeaponPositions = new List<Vector3>();
         private Dictionary<int, Weapon> lastKnownPedWeapon = new Dictionary<int, Weapon>();
         private List<int> lastKnownPedWeaponOrder = new List<int>();
         private Dictionary<int, Weapon> groundWeaponModelHashes = null;
         private double rangedHoldScanMs = 0.0;
         private double autoRegroupScanMs = 0.0;
         private double escortScanMs = 0.0;
+
+        private Vehicle lastEscortPlayerVehicle = null;
 
         // Economia realista progresiva (apagada por defecto)
         private bool enableMissionEconomy = false;
@@ -282,8 +300,8 @@ namespace PaidBodyguardsMod {
         private int costMedkitRefill = 150;
         private int costRepairKit = 200;
         private int initialRepairKits = 3;
-        private string repairAnimSetName = "amb@broken_d_def";
-        private string repairAnimClipName = "Broken_D_Default";
+        private string repairAnimSetName = "amb@default";
+        private string repairAnimClipName = "Boot_Default";
         private float repairDurationSec = 5.5f;
         private int destroyedRecoveryPct = 12;
         private int vehicleTradeInPct = 55;
@@ -303,6 +321,10 @@ namespace PaidBodyguardsMod {
         private double personalVehScanMs = 0.0;
         private double saveReloadFadeMs = 0.0;
         private int lastPlayerPedHandle = 0;
+        private bool policeHateActive = false;
+        private double policeCombatScanMs = 0.0;
+        private double tacticCombatScanMs = 0.0;
+        private double lethalCombatGraceMs = 0.0;
 
         // Estado de reparacion (companero Mecanico o Mecanico externo en furgoneta)
         private RepairStage repairStage = RepairStage.None;
@@ -312,7 +334,7 @@ namespace PaidBodyguardsMod {
         private Vehicle repairExternalVan = null;
         private Blip repairExternalBlip = null;
         private Vehicle repairTargetVehicle = null;
-        private GTA.Object repairSpannerProp = null;
+        private bool repairTargetLockedByUs = false;
         private int repairPendingCost = 0;
         private bool repairConsumeKit = false;
         private bool repairGuardWasInGroup = false;
@@ -337,10 +359,14 @@ namespace PaidBodyguardsMod {
         private int ammoShareMax = 30;
         private int ammoCostPistol = 35;
         private int ammoCostDeagle = 100;
-        private int ammoCostSMG = 100;
+        private int ammoCostUzi = 100;
+        private int ammoCostSMG = 150;
         private int ammoCostShotgun = 100;
+        private int ammoCostCombatShotgun = 200;
         private int ammoCostAK47 = 80;
         private int ammoCostM4 = 100;
+        private int ammoCostSniper = 800;
+        private int ammoCostCombatSniper = 500;
 
         // Medic config
         private bool enableAutoMedicHeal = true;
@@ -473,7 +499,9 @@ namespace PaidBodyguardsMod {
             } catch (Exception ex) {
                 try { Game.DisplayText("PaidBodyguards: error de config: " + ex.Message, 6000); } catch { }
             }
-            Interval = 250;
+            // Intervalo corto (40ms) para que ScriptHookDotNet despache OnKeyDown al instante (menu y teclas rapidas);
+            // la logica pesada de OnTick mantiene su cadencia eficiente de 200ms mediante acumulador.
+            Interval = 40;
             this.KeyDown += new GTA.KeyEventHandler(this.OnKeyDown);
             this.Tick += new EventHandler(this.OnTick);
             this.PerFrameDrawing += new GTA.GraphicsEventHandler(this.OnPerFrameDrawing);
@@ -548,10 +576,14 @@ namespace PaidBodyguardsMod {
             ammoMaxSniper = ClampInt(cfg.GetValueInteger("MunicionMaximaSniper", "Municion", 80), 1, 30000);
             ammoCostPistol = Math.Max(0, cfg.GetValueInteger("CostoMunicionPistola", "Municion", 35));
             ammoCostDeagle = Math.Max(0, cfg.GetValueInteger("CostoMunicionDesertEagle", "Municion", 100));
-            ammoCostSMG = Math.Max(0, cfg.GetValueInteger("CostoMunicionSMG", "Municion", 100));
+            ammoCostUzi = Math.Max(0, cfg.GetValueInteger("CostoMunicionUzi", "Municion", 100));
+            ammoCostSMG = Math.Max(0, cfg.GetValueInteger("CostoMunicionSMG", "Municion", 150));
             ammoCostShotgun = Math.Max(0, cfg.GetValueInteger("CostoMunicionEscopeta", "Municion", 100));
+            ammoCostCombatShotgun = Math.Max(0, cfg.GetValueInteger("CostoMunicionEscopetaCombate", "Municion", 200));
             ammoCostAK47 = Math.Max(0, cfg.GetValueInteger("CostoMunicionAK47", "Municion", 80));
             ammoCostM4 = Math.Max(0, cfg.GetValueInteger("CostoMunicionM4", "Municion", 100));
+            ammoCostSniper = Math.Max(0, cfg.GetValueInteger("CostoMunicionSniper", "Municion", 800));
+            ammoCostCombatSniper = Math.Max(0, cfg.GetValueInteger("CostoMunicionSniperCombate", "Municion", 500));
 
             // Precios armas (referencia tienda de armas clandestina GTA IV)
             int costPistol = Math.Max(0, cfg.GetValueInteger("ArmaPistola", "Precios", 600));
@@ -709,7 +741,9 @@ namespace PaidBodyguardsMod {
             blipAggressive = ParseBlipColor(cfg.GetValueString("ColorBlipAgresivo", "Equipo", "LightRed"), BlipColor.LightRed);
             blipPassive = ParseBlipColor(cfg.GetValueString("ColorBlipPasivo", "Equipo", "White"), BlipColor.White);
             showGuardHud = cfg.GetValueBool("MostrarInfoGuardias", "Equipo", true);
+            hudGuardBottomRight = cfg.GetValueBool("HudInfoAbajoDerecha", "Equipo", false);
             fireDisciplineEnabled = cfg.GetValueBool("DisciplinaDeFuego", "Equipo", true);
+            vehicleDisciplineEnabled = cfg.GetValueBool("DisciplinaVehicular", "Equipo", true);
             banterEnabled = cfg.GetValueBool("BanterGuardias", "Equipo", true);
             maxArsenal = ClampInt(cfg.GetValueInteger("MaximoArmasGuardia", "Equipo", 4), 1, 7);
             groupFormation = cfg.GetValueInteger("FormacionEquipo", "Equipo", -1);
@@ -718,9 +752,9 @@ namespace PaidBodyguardsMod {
             autoRegroupDistance = ClampFloat(cfg.GetValueFloat("DistanciaAutoReagrupe", "Equipo", 260.0f), 60.0f, 500.0f);
             enableEscortVehicles = cfg.GetValueBool("EscoltaEnVehiculoRobado", "Equipo", true);
             escortRegroupDistance = ClampFloat(cfg.GetValueFloat("DistanciaReagrupeEscoltaVehiculo", "Equipo", 140.0f), 60.0f, 500.0f);
-            driveSpeedNormal = ClampFloat(cfg.GetValueFloat("VelocidadConduccionNormal", "Equipo", 15.0f), 10.0f, 22.0f);
-            driveSpeedFast = ClampFloat(cfg.GetValueFloat("VelocidadConduccionRapida", "Equipo", 24.5f), 16.0f, 32.0f);
-            driveSpeedStraightMax = ClampFloat(cfg.GetValueFloat("VelocidadConduccionRectaMax", "Equipo", 27.5f), driveSpeedFast, 36.0f);
+            driveSpeedNormal = ClampFloat(cfg.GetValueFloat("VelocidadConduccionNormal", "Equipo", 22.0f), 12.0f, 34.0f);
+            driveSpeedFast = ClampFloat(cfg.GetValueFloat("VelocidadConduccionRapida", "Equipo", 36.0f), 20.0f, 50.0f);
+            driveSpeedStraightMax = ClampFloat(cfg.GetValueFloat("VelocidadConduccionRectaMax", "Equipo", 45.0f), driveSpeedFast, 60.0f);
             guardHudMaxDistance = ClampFloat(cfg.GetValueFloat("DistanciaInfoGuardias", "Equipo", 35.0f), 5.0f, 120.0f);
 
             showStartupHelp = cfg.GetValueBool("MostrarAyudaAlIniciar", "Equipo", true);
@@ -777,8 +811,15 @@ namespace PaidBodyguardsMod {
             // Mecanico y Vehiculo personal
             initialRepairKits = ClampInt(cfg.GetValueInteger("KitsReparacionIniciales", "Mecanico", 3), 1, 10);
             repairDurationSec = ClampFloat(cfg.GetValueFloat("DuracionReparacionSeg", "Mecanico", 5.5f), 2.0f, 15.0f);
-            repairAnimSetName = SafeTrim(cfg.GetValueString("AnimRepararSet", "Mecanico", "amb@broken_d_def"));
-            repairAnimClipName = SafeTrim(cfg.GetValueString("AnimRepararClip", "Mecanico", "Broken_D_Default"));
+            repairAnimSetName = SafeTrim(cfg.GetValueString("AnimRepararSet", "Mecanico", "amb@default"));
+            repairAnimClipName = SafeTrim(cfg.GetValueString("AnimRepararClip", "Mecanico", "Boot_Default"));
+            // Auto-migrar configuracion antigua (amb@broken_d_def no contiene clips directos en Ambient.dat; el diccionario real es amb@default).
+            if (string.Equals(repairAnimSetName, "amb@broken_d_def", StringComparison.OrdinalIgnoreCase)) {
+                repairAnimSetName = "amb@default";
+                if (string.Equals(repairAnimClipName, "Broken_D_Default", StringComparison.OrdinalIgnoreCase)) {
+                    repairAnimClipName = "Boot_Default";
+                }
+            }
             xpPerMechanicRepair = ClampInt(cfg.GetValueInteger("XpPorReparar", "Mecanico", 20), 0, 500);
             loyaltyDeltaRepair = ClampInt(cfg.GetValueInteger("LealtadPorReparacion", "Mecanico", 6), -25, 50);
             if (repairAnimSetName.Length > 0) {
@@ -800,6 +841,7 @@ namespace PaidBodyguardsMod {
             if (lastPlayerPedHandle != 0 && curPedHandle != 0 && curPedHandle != lastPlayerPedHandle) {
                 slotAutoMatchedForLoad = false;
                 economyWarmupMs = 0.0;
+                if (activeContract != null) CancelActiveContract("");
                 CleanupPersonalVehicleTransientEntities();
             }
             if (curPedHandle != 0) lastPlayerPedHandle = curPedHandle;
@@ -830,7 +872,7 @@ namespace PaidBodyguardsMod {
                     bool mouseAim = (Control.MouseButtons & (MouseButtons.Right | MouseButtons.Left)) != MouseButtons.None;
                     bool freeAim = false;
                     bool ctrlAim = false;
-                    try { freeAim = GTA.Native.Function.Call<bool>("IS_PLAYER_FREE_AIMING", 0); } catch { }
+                    try { freeAim = GTA.Native.Function.Call<bool>("IS_PLAYER_TARGETTING_ANYTHING", 0); } catch { }
                     try { ctrlAim = GTA.Native.Function.Call<bool>("IS_CONTROL_PRESSED", 0, 6) || GTA.Native.Function.Call<bool>("IS_CONTROL_PRESSED", 0, 4); } catch { }
                     if (mouseAim || freeAim || ctrlAim || Player.Character.isShooting) {
                         aimingInVeh = true;
@@ -860,35 +902,71 @@ namespace PaidBodyguardsMod {
                         hg.HudInVehicle = hg.Ped.isInVehicle();
                         hg.HudHealth = Math.Max(0, hg.Ped.Health);
                         hg.HudArmor = Math.Max(0, hg.Ped.Armor);
-                        if (vehSelectHeadHudMs > 0.0 && hg.HudInVehicle) {
+                        if (hg.HudInVehicle) {
                             try {
-                                Vector3 boneH = hg.Ped.GetBonePosition(Bone.Head);
-                                Vector3 pedP = hg.Ped.Position;
-                                if (boneH != Vector3.Zero && pedP != Vector3.Zero) {
-                                    Vector3 off = boneH - pedP;
-                                    if (off.Length() <= 1.2f) {
-                                        hg.HudHeadOffset = off;
-                                        hg.HudHeadValid = true;
+                                Vehicle hv = hg.Ped.CurrentVehicle;
+                                if (Exists(hv)) {
+                                    hg.HudVehicle = hv;
+                                    bool isBike = false;
+                                    try { isBike = hv.Model.isBike; } catch { }
+                                    Vector3 seatOff;
+                                    if (IsPedDriver(hg.Ped, hv)) {
+                                        seatOff = isBike ? new Vector3(0.0f, 0.15f, 1.05f) : new Vector3(-0.65f, 0.35f, 1.05f);
                                     } else {
-                                        hg.HudHeadValid = false;
+                                        int maxPass = GetMaxPassengerSeats(hv);
+                                        Ped rf = null;
+                                        Ped lr = null;
+                                        Ped rr = null;
+                                        try { if (maxPass > 0) rf = hv.GetPedOnSeat(VehicleSeat.RightFront); } catch { }
+                                        try { if (maxPass > 1) lr = hv.GetPedOnSeat(VehicleSeat.LeftRear); } catch { }
+                                        try { if (maxPass > 2) rr = hv.GetPedOnSeat(VehicleSeat.RightRear); } catch { }
+                                        if (isBike) {
+                                            seatOff = new Vector3(0.0f, -0.55f, 0.95f);
+                                        } else if (rf != null && IsSamePed(rf, hg.Ped)) {
+                                            seatOff = new Vector3(0.65f, 0.35f, 1.05f);
+                                        } else if (lr != null && IsSamePed(lr, hg.Ped)) {
+                                            seatOff = new Vector3(-0.65f, -0.85f, 0.82f);
+                                        } else if (rr != null && IsSamePed(rr, hg.Ped)) {
+                                            seatOff = new Vector3(0.65f, -0.85f, 0.82f);
+                                        } else {
+                                            seatOff = new Vector3((hi % 2 == 0) ? -0.65f : 0.65f, -0.35f, 0.95f);
+                                        }
                                     }
+                                    hg.HudHeadOffset = seatOff;
+                                    hg.HudHeadValid = true;
                                 } else {
+                                    hg.HudVehicle = null;
                                     hg.HudHeadValid = false;
                                 }
                             } catch {
+                                hg.HudVehicle = null;
                                 hg.HudHeadValid = false;
                             }
                         } else {
+                            hg.HudVehicle = null;
                             hg.HudHeadValid = false;
                         }
                     } else {
+                        hg.HudVehicle = null;
                         hg.HudHeadValid = false;
                     }
                 } catch {
                     hg.HudAlive = false;
+                    hg.HudVehicle = null;
                     hg.HudHeadValid = false;
                 }
             }
+        }
+
+        private void HandlePlayerDeathOrArrestCleanup() {
+            if (menuOpen) CloseMenu();
+            CancelPendingCall();
+            CancelMedicHeal();
+            if (activeContract != null) {
+                CancelActiveContract(L("Encargo fallido (has caido).", "Job failed (you died/busted)."));
+            }
+            lastObservedMoney = -1;
+            economyWarmupMs = 0.0;
         }
 
         private void OnTick(object sender, EventArgs e) {
@@ -901,8 +979,19 @@ namespace PaidBodyguardsMod {
                 if (deltaMs < 0.0) deltaMs = 0.0;
                 if (deltaMs > 2000.0) deltaMs = 2000.0;
 
-                if (!Player.isPlaying || !Exists(Player.Character)) {
+                bool playerCharExists = Exists(Player.Character);
+                bool playerAliveNow = false;
+                if (playerCharExists) {
+                    try {
+                        playerAliveNow = Player.Character.isAlive && !Player.Character.isDead;
+                    } catch { playerAliveNow = false; }
+                }
+
+                // Durante muerte/arresto/pantalla de hospital/carga (!isPlaying o !isAlive), NO tocar entidades ni blips
+                // para evitar bloqueos del motor RAGE; solo marcar la bandera y limpiar limpiamente al reaparecer vivo.
+                if (!Player.isPlaying || !playerCharExists || !playerAliveNow) {
                     isPlayerReady = false;
+                    playerWasDownOrNotPlaying = true;
                     slotAutoMatchedForLoad = false;
                     saveReloadFadeMs = 0.0;
                     lastPlayerPedHandle = 0;
@@ -913,7 +1002,10 @@ namespace PaidBodyguardsMod {
                 }
                 isPlayerReady = true;
 
-                DetectSaveReloadAndMatchSlot(deltaMs);
+                if (playerWasDownOrNotPlaying) {
+                    playerWasDownOrNotPlaying = false;
+                    HandlePlayerDeathOrArrestCleanup();
+                }
 
                 try {
                     isGamePaused = GTA.Native.Function.Call<bool>("IS_PAUSE_MENU_ACTIVE");
@@ -924,11 +1016,29 @@ namespace PaidBodyguardsMod {
                     return;
                 }
 
-                UpdateGuardHudCache(deltaMs);
+                // Acumular ticks rapidos de 40ms (para teclado instantaneo) y ejecutar la logica pesada cada 200ms.
+                mainTickAccumMs += deltaMs;
+                if (mainTickAccumMs < 200.0) {
+                    return;
+                }
+                double stepMs = mainTickAccumMs;
+                mainTickAccumMs = 0.0;
+
+                DetectSaveReloadAndMatchSlot(stepMs);
+
+                if (menuOpen) {
+                    menuStatusRefreshMs += stepMs;
+                    if (menuStatusRefreshMs >= 600.0) {
+                        menuStatusRefreshMs = 0.0;
+                        cachedMenuStatusLine = BuildMenuStatusLine();
+                    }
+                } else {
+                    UpdateGuardHudCache(stepMs);
+                }
 
                 if (showStartupHelp && !startupNoticeShown) {
-                    startupWaitTicks++;
-                    if (startupWaitTicks >= 20) {
+                    startupNoticeElapsedMs += stepMs;
+                    if (startupNoticeElapsedMs >= 5000.0) {
                         startupNoticeShown = true;
                         int savedCount = GetReserveContacts().Count;
                         if (enablePersistence && savedCount > 0) {
@@ -943,77 +1053,77 @@ namespace PaidBodyguardsMod {
                 CleanupGuards();
 
                 if (!Player.Character.isAlive) {
-                    if (menuOpen) CloseMenu();
-                    CancelPendingCall();
-                    CancelMedicHeal();
-                    if (activeContract != null) CancelActiveContract("Encargo fallido (has caido).");
-                    lastObservedMoney = -1;
-                    economyWarmupMs = 0.0;
+                    HandlePlayerDeathOrArrestCleanup();
                     return;
                 }
 
                 if (medicCooldownMs > 0.0) {
-                    medicCooldownMs = Math.Max(0.0, medicCooldownMs - deltaMs);
+                    medicCooldownMs = Math.Max(0.0, medicCooldownMs - stepMs);
                 }
 
                 // Pending phone call completion
-                UpdatePendingCallTimers(deltaMs);
+                UpdatePendingCallTimers(stepMs);
 
                 // Field medic healing state machine
                 if (healStage != HealStage.None) {
-                    UpdateMedicHeal(deltaMs);
-                } else if (enableAutoMedicHeal && medicCooldownMs <= 0.0 && Player.Character.Health > 100 && Player.Character.Health <= emergencyHealthThreshold) {
+                    UpdateMedicHeal(stepMs);
+                } else if (!menuOpen && enableAutoMedicHeal && medicCooldownMs <= 0.0 && Player.Character.Health > 100 && Player.Character.Health <= emergencyHealthThreshold) {
                     TryStartMedicHeal(true);
                 }
 
                 // Reanimacion de guardias caidos y cooldown del jugador
                 if (playerReviveCooldownMs > 0.0) {
-                    playerReviveCooldownMs = Math.Max(0.0, playerReviveCooldownMs - deltaMs);
+                    playerReviveCooldownMs = Math.Max(0.0, playerReviveCooldownMs - stepMs);
                 }
 
                 // Restaurar armas y tactica tras animacion de ceder municion
-                UpdateAmmoTransferAnimation(deltaMs);
+                UpdateAmmoTransferAnimation(stepMs);
 
-                UpdateDownedGuards(deltaMs);
-                UpdateRevive(deltaMs);
+                UpdateDownedGuards(stepMs);
+                UpdateRevive(stepMs);
 
-                // Melee fists and Defender cover are refreshed while guards are active
-                UpdateMeleeCombat(deltaMs);
-                if (!playerMeleeActive) {
-                    UpdateDefensiveMode(deltaMs);
+                if (!menuOpen) {
+                    // Melee fists and Defender cover are refreshed while guards are active
+                    UpdateMeleeCombat(stepMs);
+                    if (!playerMeleeActive) {
+                        UpdateDefensiveMode(stepMs);
+                    }
+                    UpdateCinematicState();
+                    UpdateDrivingGuards(stepMs);
+                    UpdateStoryNpcVehicleYield(stepMs);
+                    UpdateFireDiscipline();
+                    UpdateVehicleCombatDiscipline(stepMs);
+                    UpdateTacticalCombatBrain(stepMs);
+                    UpdateWantedPoliceCombat(stepMs);
+                    UpdateGuardBanter(stepMs);
+                    UpdateGuardProgression(stepMs);
+                    UpdateGuardLoyalty(stepMs);
+                    UpdateCombatWeaponSwitch(stepMs);
+                    UpdateGuardGroundScavenge(stepMs);
+                    UpdateRangedNoGunBehavior(stepMs);
+                    UpdateGuardEscortVehicles(stepMs);
+                    UpdateAutoRegroupStragglers(stepMs);
                 }
-                UpdateCinematicState();
-                UpdateDrivingGuards(deltaMs);
-                UpdateStoryNpcVehicleYield(deltaMs);
-                UpdateFireDiscipline();
-                UpdateGuardBanter(deltaMs);
-                UpdateGuardProgression(deltaMs);
-                UpdateGuardLoyalty(deltaMs);
-                UpdateCombatWeaponSwitch(deltaMs);
-                UpdateGuardGroundScavenge(deltaMs);
-                UpdateRangedNoGunBehavior(deltaMs);
-                UpdateGuardEscortVehicles(deltaMs);
-                UpdateAutoRegroupStragglers(deltaMs);
 
                 // Guardar agenda solo cuando el juego guarda partida (autosave/casa).
                 if (enablePersistence) {
-                    CheckGameSaveAndPersist(deltaMs);
+                    CheckGameSaveAndPersist(stepMs);
                 }
 
                 UpdateIncapacitatedRecoveries();
-                UpdateMissionEconomy(deltaMs);
-                UpdateFixerZones(deltaMs);
-                UpdateTaxiArrivals(deltaMs);
-                UpdateActiveContract(deltaMs);
-                UpdateTheftReceiverDriveOff(deltaMs);
-                UpdatePersonalVehicleState(deltaMs);
-                UpdatePersonalVehicleDelivery(deltaMs);
-                UpdateMechanicRepair(deltaMs);
-                UpdateAutoUpdaterTick(deltaMs);
+                UpdateMissionEconomy(stepMs);
+                UpdateFixerZones(stepMs);
+                UpdateTaxiArrivals(stepMs);
+                UpdateActiveContract(stepMs);
+                UpdateTheftReceiverDriveOff(stepMs);
+                UpdatePersonalVehicleState(stepMs);
+                UpdatePersonalVehicleDelivery(stepMs);
+                UpdateMechanicRepair(stepMs);
+                UpdateAutoUpdaterTick(stepMs);
 
                 // Sincronizar estado real (HP/armadura/municion) para HUD y agenda.
                 if (activeGuards.Count > 0) {
-                    syncElapsedMs += deltaMs;
+                    syncElapsedMs += stepMs;
                     double syncIntervalMs = autoSaveIntervalSec * 1000.0;
                     if (syncIntervalMs < 1000.0) syncIntervalMs = 1000.0;
                     if (syncElapsedMs >= syncIntervalMs) {
@@ -1030,7 +1140,7 @@ namespace PaidBodyguardsMod {
                 }
 
                 if (enableSalary) {
-                    UpdateIndividualSalaries(deltaMs);
+                    UpdateIndividualSalaries(stepMs);
                 }
             } catch {
                 // Prevent transient game errors from killing the script thread
@@ -1039,12 +1149,21 @@ namespace PaidBodyguardsMod {
 
         private void OnKeyDown(object sender, GTA.KeyEventArgs e) {
             try {
-                if (!Player.isPlaying || !Exists(Player.Character) || !Player.Character.isAlive) return;
-                if (menuOpen) {
-                    HandleMenuKeyDown(e.Key);
+                if (e == null) return;
+                Keys key = e.Key & Keys.KeyCode;
+                if (key == Keys.None) return;
+                if (isGamePaused) return;
+                if (key == keyUnbug) { TryUnbugPlayer(); return; }
+                if (menuOpen && (key == keyMenu || key == Keys.Escape)) {
+                    HandleMenuKeyDown(key);
                     return;
                 }
-                HandleGameplayKeyDown(e.Key);
+                if (!Player.isPlaying || !Exists(Player.Character) || !Player.Character.isAlive) return;
+                if (menuOpen) {
+                    HandleMenuKeyDown(key);
+                    return;
+                }
+                HandleGameplayKeyDown(key);
             } catch (Exception ex) {
                 ShowMessage("Error PaidBodyguards: " + ex.Message, 4000);
             }
@@ -1114,31 +1233,48 @@ namespace PaidBodyguardsMod {
 
 
         private void PersistIniSetting(string section, string key, string value) {
-            // Escritura manual de solo esa clave para no perder comentarios del INI.
+            // Escritura manual de solo esa clave para no perder comentarios del INI (si falta la clave, la inserta en la seccion).
             try {
                 string path = Path.Combine(Game.InstallFolder, "scripts\\PaidBodyguards.ini");
                 if (!File.Exists(path)) return;
-                string[] lines = File.ReadAllLines(path);
+                List<string> lines = new List<string>(File.ReadAllLines(path));
                 bool inSection = false;
-                for (int i = 0; i < lines.Length; i++) {
+                int lastSectionLine = -1;
+                for (int i = 0; i < lines.Count; i++) {
                     string t = lines[i].Trim();
                     if (t.StartsWith("[")) {
                         inSection = t.Equals("[" + section + "]", StringComparison.OrdinalIgnoreCase);
+                        if (inSection) lastSectionLine = i;
                         continue;
                     }
-                    if (inSection && t.StartsWith(key, StringComparison.OrdinalIgnoreCase)) {
-                        lines[i] = key + "=" + value;
-                        File.WriteAllLines(path, lines);
-                        return;
+                    if (inSection) {
+                        lastSectionLine = i;
+                        if (t.StartsWith(key + "=", StringComparison.OrdinalIgnoreCase)) {
+                            lines[i] = key + "=" + value;
+                            File.WriteAllLines(path, lines.ToArray());
+                            return;
+                        }
                     }
+                }
+                if (lastSectionLine >= 0) {
+                    lines.Insert(lastSectionLine + 1, key + "=" + value);
+                    File.WriteAllLines(path, lines.ToArray());
                 }
             } catch { }
         }
 
         private void ToggleGuardHud() {
             showGuardHud = !showGuardHud;
-            ShowMessage(showGuardHud ? "HUD de equipo: visible." : "HUD de equipo: oculto.", 1800);
+            ShowMessage(showGuardHud ? L("HUD de equipo: visible.", "Squad HUD: visible.") : L("HUD de equipo: oculto.", "Squad HUD: hidden."), 1800);
             PersistIniSetting("Equipo", "MostrarInfoGuardias", showGuardHud ? "true" : "false");
+        }
+
+        private void ToggleGuardHudLayout() {
+            hudGuardBottomRight = !hudGuardBottomRight;
+            ShowMessage(hudGuardBottomRight
+                ? L("HUD de equipo: abajo a la derecha (solo nombre encima).", "Squad HUD: bottom-right (name-only overhead).")
+                : L("HUD de equipo: informacion completa encima del companero.", "Squad HUD: full info above each guard."), 2400);
+            PersistIniSetting("Equipo", "HudInfoAbajoDerecha", hudGuardBottomRight ? "true" : "false");
         }
 
 

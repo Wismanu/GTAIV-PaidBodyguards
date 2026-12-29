@@ -10,6 +10,14 @@ namespace PaidBodyguardsMod {
 
     public partial class PaidBodyguards {
 
+        private void ApplyGuardCoverProfile(Ped ped, bool useCover, bool allowDuck, bool coveringFire, bool blockCowering) {
+            if (!Exists(ped)) return;
+            try { GTA.Native.Function.Call("SET_CHAR_WILL_USE_COVER", ped, useCover); } catch { }
+            try { GTA.Native.Function.Call("SET_CHAR_ALLOWED_TO_DUCK", ped, allowDuck); } catch { }
+            try { GTA.Native.Function.Call("SET_CHAR_PROVIDE_COVERING_FIRE", ped, coveringFire); } catch { }
+            try { GTA.Native.Function.Call("BLOCK_COWERING_IN_COVER", ped, blockCowering); } catch { }
+        }
+
         private bool IsFirearmType(Weapon w) {
             return GetWeaponFamily(w) != WeaponFamily.None;
         }
@@ -64,17 +72,753 @@ namespace PaidBodyguardsMod {
 
             for (int i = 0; i < activeGuards.Count; i++) {
                 GuardEntry g = activeGuards[i];
-                if (!IsGuardAvailable(g) || g.DrivingToWaypoint || g.EscortState != EscortVehState.None || g.IndividualHold || g.ScavengeActive || g.RangedNoGunHoldActive || IsGuardRepairing(g)) continue;
+                if (!IsGuardAvailable(g) || g.DrivingToWaypoint || g.EscortState != EscortVehState.None || g.IndividualHold || g.ScavengeActive || g.RangedNoGunHoldActive || g.MeleeWeaponHidden || IsGuardRepairing(g)) continue;
+                TacticMode eff = GetEffectiveTactic(g);
+                if (eff != TacticMode.Follow) continue;
                 if (shouldHold) {
                     try { g.Ped.Task.ClearAll(); } catch { }
                     try { g.Ped.BlockPermanentEvents = true; } catch { }
-                } else {
+                } else if (!g.FollowFireLocked && !g.VehDisciplineLocked) {
                     try { g.Ped.BlockPermanentEvents = false; } catch { }
-                    ApplyTacticToGuard(g, currentTactic);
+                    ApplyTacticToGuard(g, eff);
                 }
             }
 
             if (shouldHold) ShowMessage(L("Disciplina de fuego: guardias en espera.", "Fire discipline: guards holding fire."), 1800);
+        }
+
+        private bool IsProtectedSpecialPed(Ped p) {
+            if (!Exists(p)) return true;
+            try { if (IsSamePed(p, Player.Character)) return true; } catch { return true; }
+            if (IsActiveGuardPed(p)) return true;
+            try { if (Player.Group.isMember(p)) return true; } catch { }
+            try { if (p.RelationshipGroup == RelationshipGroup.Cop) return true; } catch { }
+            if (activeContract != null) {
+                if (activeContract.Enemies != null && activeContract.Enemies.Contains(p)) return true;
+                if (activeContract.BuyerEscorts != null && activeContract.BuyerEscorts.Contains(p)) return true;
+                if (Exists(activeContract.BuyerPed) && IsSamePed(p, activeContract.BuyerPed)) return true;
+                if (Exists(activeContract.VipPed) && IsSamePed(p, activeContract.VipPed)) return true;
+            }
+            for (int i = 0; i < fixerZones.Count; i++) {
+                FixerZone z = fixerZones[i];
+                if (z == null || !z.Spawned) continue;
+                if (Exists(z.FixerPed) && IsSamePed(p, z.FixerPed)) return true;
+                if (Exists(z.Escort1) && IsSamePed(p, z.Escort1)) return true;
+                if (Exists(z.Escort2) && IsSamePed(p, z.Escort2)) return true;
+            }
+            return false;
+        }
+
+        private bool HasRealVehicleCombatThreat(Vector3 playerPos) {
+            try { if (Player.WantedLevel > 0) return true; } catch { }
+            try { if (Player.Character.isShooting || hideGuardHudForVehicleAim) return true; } catch { }
+            if (activeContract != null && (activeContract.EnemiesAlerted || activeContract.PursuitVehicles.Count > 0)) return true;
+
+            try {
+                Ped[] nearby = World.GetPeds(playerPos, 45.0f, 16);
+                if (nearby != null) {
+                    for (int i = 0; i < nearby.Length; i++) {
+                        Ped p = nearby[i];
+                        if (!Exists(p) || p.isDead) continue;
+                        if (IsSamePed(p, Player.Character) || IsActiveGuardPed(p)) continue;
+                        try { if (Player.Group.isMember(p)) continue; } catch { }
+                        if (!IsArmedWithGun(p)) continue;
+                        if (p.isShooting || p.isInCombat) return true;
+                    }
+                }
+            } catch { }
+            return false;
+        }
+
+        private void IntimidateUnarmedCivilianAggressors(Vector3 playerPos) {
+            try {
+                Ped[] nearby = World.GetPeds(playerPos, 14.0f, 12);
+                if (nearby == null) return;
+                for (int i = 0; i < nearby.Length; i++) {
+                    Ped p = nearby[i];
+                    if (!Exists(p) || p.isDead || p.isInVehicle()) continue;
+                    if (IsProtectedSpecialPed(p)) continue;
+                    if (IsArmedWithGun(p)) continue;
+
+                    bool tryingToFightOrPullOut = false;
+                    try {
+                        tryingToFightOrPullOut = p.isInCombat || p.isInMeleeCombat || p.isGettingIntoAVehicle;
+                    } catch { }
+                    if (!tryingToFightOrPullOut) continue;
+
+                    try {
+                        p.Task.ClearAll();
+                        p.Task.FleeFromChar(Player.Character);
+                        p.SayAmbientSpeech("GENERIC_FRIGHTENED_HIGH");
+                    } catch { }
+                }
+            } catch { }
+        }
+
+        private void ReleaseVehicleDisciplineLocks(bool playerOnFoot) {
+            for (int i = 0; i < activeGuards.Count; i++) {
+                GuardEntry g = activeGuards[i];
+                if (g == null || !g.VehDisciplineLocked) continue;
+                g.VehDisciplineLocked = false;
+                if (!IsGuardAvailable(g)) continue;
+                TacticMode eff = GetEffectiveTactic(g);
+                try {
+                    if (!g.DrivingToWaypoint && g.EscortState == EscortVehState.None && !g.ScavengeActive && !g.RangedNoGunHoldActive && !g.MeleeWeaponHidden && !IsGuardRepairing(g)) {
+                        g.Ped.BlockPermanentEvents = (eff == TacticMode.Passive) || fireDisciplineActive || g.FollowFireLocked;
+                    }
+                    bool allowDriveby = (eff != TacticMode.Passive) && !g.FollowFireLocked;
+                    g.Ped.WillDoDrivebys = allowDriveby;
+                    GTA.Native.Function.Call("SET_CHAR_WILL_DO_DRIVEBYS", g.Ped, allowDriveby);
+                    if (playerOnFoot && !g.DrivingToWaypoint && g.EscortState == EscortVehState.None && !g.ScavengeActive && !g.RangedNoGunHoldActive && !g.MeleeWeaponHidden && !IsGuardRepairing(g)) {
+                        ApplyTacticToGuard(g, eff);
+                    }
+                } catch { }
+            }
+        }
+
+        private void UpdateVehicleCombatDiscipline(double deltaMs) {
+            if (activeGuards.Count == 0) {
+                vehicleThreatGraceMs = 0.0;
+                return;
+            }
+
+            if (vehicleThreatGraceMs > 0.0) {
+                vehicleThreatGraceMs = Math.Max(0.0, vehicleThreatGraceMs - deltaMs);
+            }
+
+            vehDisciplineScanMs += deltaMs;
+            if (vehDisciplineScanMs < 250.0) return;
+            vehDisciplineScanMs = 0.0;
+
+            bool bypass = !vehicleDisciplineEnabled
+                || currentTactic == TacticMode.Aggressive
+                || currentTactic == TacticMode.Passive
+                || currentTactic == TacticMode.Hold
+                || healStage != HealStage.None
+                || reviveStage != 0;
+
+            bool playerInVeh = false;
+            bool playerEnteringVeh = false;
+            Vehicle playerVeh = null;
+            float playerSpeed = 0.0f;
+            Vector3 playerPos = Vector3.Zero;
+            try {
+                playerPos = Player.Character.Position;
+                playerInVeh = Player.Character.isInVehicle();
+                playerEnteringVeh = Player.Character.isGettingIntoAVehicle;
+                if (playerInVeh) {
+                    playerVeh = Player.Character.CurrentVehicle;
+                    if (Exists(playerVeh)) playerSpeed = playerVeh.Speed;
+                }
+            } catch { return; }
+
+            if (bypass || (!playerInVeh && !playerEnteringVeh)) {
+                ReleaseVehicleDisciplineLocks(!playerInVeh && !playerEnteringVeh);
+                return;
+            }
+
+            if (HasRealVehicleCombatThreat(playerPos)) {
+                vehicleThreatGraceMs = 8000.0;
+            }
+            if (vehicleThreatGraceMs > 0.0) {
+                ReleaseVehicleDisciplineLocks(false);
+                return;
+            }
+
+            // 1) Intimidar duenos civiles desarmados que intenten pelear o bajar a Niko del coche robado.
+            IntimidateUnarmedCivilianAggressors(playerPos);
+
+            // 2) Mantener tranquilos a los guardias dentro del coche de Niko (y en coche escolta) sin drive-bys ni bajadas por choques.
+            // 3) Si un guardia fuera se distrajo peleando con un civil mientras Niko espera para subir, darle prioridad absoluta a subir.
+            for (int i = 0; i < activeGuards.Count; i++) {
+                GuardEntry g = activeGuards[i];
+                if (!IsGuardAvailable(g) || g.IndividualHold || g.DrivingToWaypoint || g.VehicleYieldMs > 0.0 || g.ScavengeActive || IsGuardRepairing(g)) continue;
+
+                bool inAnyCar = false;
+                bool inPlayerCar = false;
+                try {
+                    inAnyCar = g.Ped.isInVehicle();
+                    if (inAnyCar && Exists(playerVeh)) inPlayerCar = g.Ped.isInVehicle(playerVeh);
+                } catch { continue; }
+
+                if (inPlayerCar || (g.EscortState == EscortVehState.Following && inAnyCar)) {
+                    try {
+                        g.Ped.BlockPermanentEvents = true;
+                        GTA.Native.Function.Call("SET_CHAR_WILL_DO_DRIVEBYS", g.Ped, false);
+                        g.VehDisciplineLocked = true;
+                    } catch { }
+                } else if (!inAnyCar && g.EscortState == EscortVehState.None && playerInVeh && Exists(playerVeh) && playerSpeed < 5.0f) {
+                    bool distractedFighting = false;
+                    float distToPlayer = 999f;
+                    try {
+                        distToPlayer = g.Ped.Position.DistanceTo(playerPos);
+                        distractedFighting = g.Ped.isInCombat || g.Ped.isInMeleeCombat;
+                    } catch { }
+                    if (distractedFighting && distToPlayer <= 22.0f) {
+                        VehicleSeat freeSeat = FindFreePassengerSeat(playerVeh);
+                        if (freeSeat != VehicleSeat.None) {
+                            try {
+                                g.Ped.BlockPermanentEvents = true;
+                                g.VehDisciplineLocked = true;
+                                g.Ped.Task.ClearAll();
+                                GTA.Native.Function.Call("TASK_ENTER_CAR_AS_PASSENGER", g.Ped, playerVeh, 10000, (int)freeSeat);
+                            } catch { }
+                        }
+                    }
+                }
+            }
+        }
+
+        private TacticMode GetEffectiveTactic(GuardEntry g) {
+            if (g == null) return currentTactic;
+            if (g.IndividualHold) return TacticMode.Hold;
+            if (g.HasIndividualTactic) return g.IndividualTactic;
+            return currentTactic;
+        }
+
+        private string GetTacticShortRoleHint(TacticMode mode) {
+            if (mode == TacticMode.Hold) return L("perimetro fijo", "fixed perimeter");
+            if (mode == TacticMode.Aggressive) return L("ofensiva proactiva", "proactive offense");
+            if (mode == TacticMode.Passive) return L("sin disparos", "hold fire");
+            return L("escolta reactiva", "reactive escort");
+        }
+
+        private bool HasPedDamagedSquad(Ped attacker) {
+            if (!Exists(attacker)) return false;
+            try {
+                if (GTA.Native.Function.Call<bool>("HAS_CHAR_BEEN_DAMAGED_BY_CHAR", Player.Character, attacker, false)) return true;
+            } catch { }
+            for (int i = 0; i < activeGuards.Count; i++) {
+                GuardEntry g = activeGuards[i];
+                if (!IsGuardAvailable(g)) continue;
+                try {
+                    if (GTA.Native.Function.Call<bool>("HAS_CHAR_BEEN_DAMAGED_BY_CHAR", g.Ped, attacker, false)) return true;
+                } catch { }
+            }
+            return false;
+        }
+
+        private ThreatLevel ClassifyPedThreat(Ped p, Vector3 playerPos, int wantedLevel) {
+            if (!Exists(p) || p.isDead) return ThreatLevel.None;
+            try { if (IsSamePed(p, Player.Character)) return ThreatLevel.None; } catch { return ThreatLevel.None; }
+            if (IsActiveGuardPed(p)) return ThreatLevel.None;
+            try { if (Player.Group.isMember(p)) return ThreatLevel.None; } catch { }
+            try { if (p.RelationshipGroup == RelationshipGroup.Player) return ThreatLevel.None; } catch { }
+
+            // Nunca marcar reclutadores, sus escoltas, VIP ni compradores pacificos como amenaza.
+            if (activeContract != null) {
+                if (Exists(activeContract.VipPed) && IsSamePed(p, activeContract.VipPed)) return ThreatLevel.None;
+                if (!activeContract.DealBlown) {
+                    if (Exists(activeContract.BuyerPed) && IsSamePed(p, activeContract.BuyerPed)) return ThreatLevel.None;
+                    if (activeContract.BuyerEscorts != null && activeContract.BuyerEscorts.Contains(p)) return ThreatLevel.None;
+                }
+                if (activeContract.Enemies != null && activeContract.Enemies.Contains(p)) {
+                    if (activeContract.EnemiesAlerted || activeContract.Type == ContractType.ConvoyIntercept || activeContract.PursuitVehicles.Count > 0) {
+                        return ThreatLevel.Lethal;
+                    }
+                    return ThreatLevel.None;
+                }
+            }
+            for (int i = 0; i < fixerZones.Count; i++) {
+                FixerZone z = fixerZones[i];
+                if (z == null || !z.Spawned) continue;
+                if (Exists(z.FixerPed) && IsSamePed(p, z.FixerPed)) return ThreatLevel.None;
+                if (Exists(z.Escort1) && IsSamePed(p, z.Escort1)) return ThreatLevel.None;
+                if (Exists(z.Escort2) && IsSamePed(p, z.Escort2)) return ThreatLevel.None;
+            }
+
+            bool isCop = false;
+            bool isCriminal = false;
+            try {
+                RelationshipGroup rg = p.RelationshipGroup;
+                isCop = (rg == RelationshipGroup.Cop);
+                isCriminal = (rg == RelationshipGroup.Criminal);
+            } catch { }
+
+            if (isCop) {
+                if (wantedLevel >= 2) return ThreatLevel.Lethal;
+                return ThreatLevel.None;
+            }
+
+            bool armed = IsArmedWithGun(p);
+            bool shooting = false;
+            bool inCombat = false;
+            bool inMelee = false;
+            try {
+                shooting = p.isShooting;
+                inCombat = p.isInCombat;
+                inMelee = p.isInMeleeCombat;
+            } catch { }
+
+            if (armed) {
+                if (shooting || inCombat || isCriminal || HasPedDamagedSquad(p)) {
+                    return ThreatLevel.Lethal;
+                }
+            }
+
+            // Si Niko disparo/hirio con arma de fuego a este objetivo, se considera amenaza letal activa.
+            try {
+                if (IsArmedWithGun(Player.Character) && GTA.Native.Function.Call<bool>("HAS_CHAR_BEEN_DAMAGED_BY_CHAR", p, Player.Character, false)) {
+                    return ThreatLevel.Lethal;
+                }
+            } catch { }
+
+            // Agresor desarmado: solo si realmente ataca cerca de Niko o del equipo (nunca peleas ajenas entre civiles).
+            if (!armed && (inMelee || inCombat || HasPedDamagedSquad(p))) {
+                float dPlayer = 999f;
+                try { dPlayer = p.Position.DistanceTo(playerPos); } catch { }
+                bool hitSquad = HasPedDamagedSquad(p);
+                bool nearSquad = (dPlayer <= 9.5f);
+                if (!nearSquad) {
+                    for (int i = 0; i < activeGuards.Count; i++) {
+                        GuardEntry g = activeGuards[i];
+                        if (!IsGuardAvailable(g)) continue;
+                        try {
+                            if (p.Position.DistanceTo(g.Ped.Position) <= 8.5f) { nearSquad = true; break; }
+                        } catch { }
+                    }
+                }
+                if (hitSquad || (nearSquad && (playerMeleeActive || inMelee || inCombat))) {
+                    return ThreatLevel.UnarmedAggressor;
+                }
+            }
+
+            return ThreatLevel.None;
+        }
+
+        private Ped FindBestLethalThreatNear(Vector3 origin, float radius, int wantedLevel, Vector3 playerPos) {
+            Ped[] nearby = null;
+            try { nearby = World.GetPeds(origin, radius); } catch { return null; }
+            if (nearby == null) return null;
+
+            Ped best = null;
+            float bestDist = radius + 0.01f;
+            for (int i = 0; i < nearby.Length; i++) {
+                Ped p = nearby[i];
+                if (ClassifyPedThreat(p, playerPos, wantedLevel) != ThreatLevel.Lethal) continue;
+                try {
+                    float d = p.Position.DistanceTo(origin);
+                    if (d < bestDist) {
+                        bestDist = d;
+                        best = p;
+                    }
+                } catch { }
+            }
+            return best;
+        }
+
+        private void IntimidateSingleUnarmedPed(Ped p) {
+            if (!Exists(p) || p.isDead || p.isInVehicle()) return;
+            if (IsProtectedSpecialPed(p) || IsArmedWithGun(p)) return;
+            try {
+                p.Task.ClearAll();
+                p.Task.FleeFromChar(Player.Character);
+                p.SayAmbientSpeech("GENERIC_FRIGHTENED_HIGH");
+            } catch { }
+        }
+
+        private void ClearCharDamageMemoryGta4(Ped p) {
+            if (!Exists(p)) return;
+            try { GTA.Native.Function.Call("CLEAR_CHAR_LAST_DAMAGE_ENTITY", p); } catch { }
+            try { GTA.Native.Function.Call("CLEAR_CHAR_LAST_WEAPON_DAMAGE", p); } catch { }
+        }
+
+        private bool WasSquadHitByCivilianCar(Vector3 playerPos) {
+            try {
+                Vehicle[] cars = World.GetVehicles(playerPos, 16.0f);
+                if (cars == null) return false;
+                for (int i = 0; i < cars.Length; i++) {
+                    Vehicle car = cars[i];
+                    if (!Exists(car) || !car.isAlive) continue;
+                    // Ignorar coches de encargos/persecuciones activas
+                    if (activeContract != null) {
+                        if (IsSameVehicle(car, activeContract.TargetVehicle) || IsSameVehicle(car, activeContract.EscortVehicle)) continue;
+                        if (activeContract.PursuitVehicles.Contains(car) || activeContract.ConvoyEscortVehicles.Contains(car)) continue;
+                    }
+                    bool hit = false;
+                    try {
+                        if (GTA.Native.Function.Call<bool>("HAS_CHAR_BEEN_DAMAGED_BY_CAR", Player.Character, car)) hit = true;
+                    } catch { }
+                    if (!hit) {
+                        for (int gi = 0; gi < activeGuards.Count; gi++) {
+                            GuardEntry g = activeGuards[gi];
+                            if (!IsGuardAvailable(g)) continue;
+                            try {
+                                if (GTA.Native.Function.Call<bool>("HAS_CHAR_BEEN_DAMAGED_BY_CAR", g.Ped, car)) { hit = true; break; }
+                            } catch { }
+                        }
+                    }
+                    if (hit) return true;
+                }
+            } catch { }
+            return false;
+        }
+
+        private void UpdateTacticalCombatBrain(double deltaMs) {
+            if (lethalCombatGraceMs > 0.0) {
+                lethalCombatGraceMs = Math.Max(0.0, lethalCombatGraceMs - deltaMs);
+            }
+            for (int i = 0; i < activeGuards.Count; i++) {
+                if (activeGuards[i].FollowFireLockMs > 0.0) {
+                    activeGuards[i].FollowFireLockMs = Math.Max(0.0, activeGuards[i].FollowFireLockMs - deltaMs);
+                }
+            }
+
+            tacticCombatScanMs += deltaMs;
+            if (tacticCombatScanMs < 180.0) return;
+            tacticCombatScanMs = 0.0;
+
+            if (activeGuards.Count == 0) return;
+
+            Vector3 playerPos = Vector3.Zero;
+            int wanted = 0;
+            bool playerShootingGun = false;
+            bool playerInOrEnteringVeh = false;
+            Ped playerTargeted = null;
+            try {
+                playerPos = Player.Character.Position;
+                wanted = Player.WantedLevel;
+                playerShootingGun = IsArmedWithGun(Player.Character) && Player.Character.isShooting;
+                playerInOrEnteringVeh = Player.Character.isInVehicle() || Player.Character.isGettingIntoAVehicle;
+                playerTargeted = Player.GetTargetedPed();
+            } catch { return; }
+
+            List<Ped> lethalTargets = new List<Ped>();
+            List<Ped> unarmedAggressors = new List<Ped>();
+            try {
+                Ped[] peds = World.GetPeds(playerPos, 58.0f);
+                if (peds != null) {
+                    for (int i = 0; i < peds.Length; i++) {
+                        Ped p = peds[i];
+                        ThreatLevel tl = ClassifyPedThreat(p, playerPos, wanted);
+                        if (tl == ThreatLevel.Lethal) lethalTargets.Add(p);
+                        else if (tl == ThreatLevel.UnarmedAggressor) unarmedAggressors.Add(p);
+                    }
+                }
+            } catch { }
+
+            bool contractHot = (activeContract != null && (activeContract.EnemiesAlerted || activeContract.PursuitVehicles.Count > 0));
+            bool hasLethalThreat = playerShootingGun || wanted >= 2 || contractHot || lethalTargets.Count > 0;
+            if (hasLethalThreat) {
+                lethalCombatGraceMs = 7500.0;
+            }
+            bool lethalWindowActive = (lethalCombatGraceMs > 0.0);
+
+            // Detectar atropello accidental de trafico cuando NO hay ninguna amenaza letal activa.
+            bool civilianCarHitSquad = (!lethalWindowActive && fireDisciplineEnabled) ? WasSquadHitByCivilianCar(playerPos) : false;
+            if (civilianCarHitSquad) {
+                ClearCharDamageMemoryGta4(Player.Character);
+            }
+
+            for (int i = 0; i < activeGuards.Count; i++) {
+                GuardEntry g = activeGuards[i];
+                if (!IsGuardAvailable(g)) continue;
+                if (g.DrivingToWaypoint || g.ScavengeActive || g.RangedNoGunHoldActive || IsGuardRepairing(g) || ammoAnimGuard == g) continue;
+
+                TacticMode eff = GetEffectiveTactic(g);
+                bool inVeh = false;
+                try { inVeh = g.Ped.isInVehicle(); } catch { }
+
+                if (eff == TacticMode.Passive) {
+                    // Pasivo: alto el fuego total (incluso con 2+ estrellas), arma enfundada a pie y cobertura bajo tiroteo.
+                    g.FollowFireLocked = false;
+                    g.FollowFireLockMs = 0.0;
+                    try {
+                        g.Ped.ChangeRelationship(RelationshipGroup.Cop, Relationship.Neutral);
+                        g.Ped.BlockPermanentEvents = true;
+                        g.Ped.WillDoDrivebys = false;
+                        GTA.Native.Function.Call("SET_CHAR_WILL_DO_DRIVEBYS", g.Ped, false);
+                        if (!inVeh) {
+                            if (g.Ped.Weapons.CurrentType != Weapon.Unarmed) {
+                                g.Ped.Weapons.Select(Weapon.Unarmed);
+                            }
+                            g.PassiveHolstered = true;
+                            ApplyGuardCoverProfile(g.Ped, lethalWindowActive && !playerInOrEnteringVeh, true, false, false);
+                        }
+                    } catch { }
+                    continue;
+                }
+
+                // Si venia de Pasivo y ahora tiene otra orden, restaurar su arma primaria.
+                if (g.PassiveHolstered && !g.MeleeWeaponHidden) {
+                    g.PassiveHolstered = false;
+                    if (combatStyle != CombatStyleMode.Melee && IsEquippableWeapon(g.Contact.PrimaryWeapon)) {
+                        try { g.Ped.Weapons.Select(g.Contact.PrimaryWeapon); } catch { }
+                    }
+                }
+
+                if (g.EscortState != EscortVehState.None && g.EscortIsDriver) continue;
+
+                if (eff == TacticMode.Follow || eff == TacticMode.Hold) {
+                    if (lethalWindowActive) {
+                        g.FollowFireLockMs = 0.0;
+                        if (g.FollowFireLocked) {
+                            g.FollowFireLocked = false;
+                            if (!g.VehDisciplineLocked && !fireDisciplineActive) {
+                                try {
+                                    g.Ped.BlockPermanentEvents = false;
+                                    g.Ped.WillDoDrivebys = true;
+                                    GTA.Native.Function.Call("SET_CHAR_WILL_DO_DRIVEBYS", g.Ped, true);
+                                } catch { }
+                            }
+                        }
+                        // Escolta reactiva (Seguir): si hay una amenaza letal disparando cerca, activar cobertura tactica y responder fuego si esta inactivo.
+                        if (eff == TacticMode.Follow && lethalTargets.Count > 0 && !g.MeleeWeaponHidden && !g.VehDisciplineLocked) {
+                            ApplyGuardCoverProfile(g.Ped, true, true, true, true);
+                            bool busyFighting = false;
+                            Vector3 gPos = Vector3.Zero;
+                            try {
+                                gPos = g.Ped.Position;
+                                busyFighting = g.Ped.isShooting || g.Ped.isInCombat || GTA.Native.Function.Call<bool>("IS_PED_IN_COVER", g.Ped);
+                            } catch { continue; }
+                            if (!busyFighting) {
+                                Ped bestLethal = null;
+                                float bestD = 45.0f;
+                                for (int li = 0; li < lethalTargets.Count; li++) {
+                                    Ped lt = lethalTargets[li];
+                                    if (!Exists(lt) || lt.isDead) continue;
+                                    try {
+                                        float d = lt.Position.DistanceTo(gPos);
+                                        if (d < bestD) { bestD = d; bestLethal = lt; }
+                                    } catch { }
+                                }
+                                if (Exists(bestLethal)) {
+                                    try { g.Ped.Task.FightAgainst(bestLethal); } catch { }
+                                }
+                            }
+                        }
+                    } else {
+                        // Sin amenaza letal: cortar al instante cualquier disparo a conductores que atropellaron o a civiles desarmados.
+                        bool guardUnjustifiedFire = false;
+                        if (fireDisciplineEnabled && !g.MeleeWeaponHidden) {
+                            try {
+                                bool shootingOrGunCombat = g.Ped.isShooting || (g.Ped.isInCombat && IsFirearmType(g.Ped.Weapons.CurrentType));
+                                if (shootingOrGunCombat) guardUnjustifiedFire = true;
+                            } catch { }
+                        }
+
+                        bool shouldLockFire = fireDisciplineEnabled && !g.MeleeWeaponHidden
+                            && (civilianCarHitSquad || guardUnjustifiedFire || unarmedAggressors.Count > 0 || g.FollowFireLockMs > 0.0);
+
+                        if (shouldLockFire) {
+                            if (civilianCarHitSquad || guardUnjustifiedFire) {
+                                g.FollowFireLockMs = 4500.0;
+                                ClearCharDamageMemoryGta4(g.Ped);
+                                ClearCharDamageMemoryGta4(Player.Character);
+                            }
+                            if (combatStyle == CombatStyleMode.Ranged && unarmedAggressors.Count > 0) {
+                                for (int ui = 0; ui < unarmedAggressors.Count; ui++) {
+                                    IntimidateSingleUnarmedPed(unarmedAggressors[ui]);
+                                }
+                            }
+                            if (!g.FollowFireLocked || guardUnjustifiedFire || civilianCarHitSquad) {
+                                g.FollowFireLocked = true;
+                                try {
+                                    g.Ped.BlockPermanentEvents = true;
+                                    g.Ped.WillDoDrivebys = false;
+                                    GTA.Native.Function.Call("SET_CHAR_WILL_DO_DRIVEBYS", g.Ped, false);
+                                    if (!inVeh) {
+                                        g.Ped.Task.ClearAll();
+                                        if (eff == TacticMode.Hold) g.Ped.Task.GuardCurrentPosition();
+                                    }
+                                } catch { }
+                            }
+                        } else if (g.FollowFireLocked) {
+                            g.FollowFireLocked = false;
+                            if (!g.VehDisciplineLocked && !fireDisciplineActive && !g.MeleeWeaponHidden) {
+                                try {
+                                    g.Ped.BlockPermanentEvents = false;
+                                    g.Ped.WillDoDrivebys = true;
+                                    GTA.Native.Function.Call("SET_CHAR_WILL_DO_DRIVEBYS", g.Ped, true);
+                                } catch { }
+                            }
+                        }
+                    }
+                    continue;
+                }
+
+                if (eff == TacticMode.Aggressive) {
+                    // Agresivo: ofensiva proactiva con cobertura tactica (apuntado por Niko -> amenazas letales -> agresores cercanos).
+                    g.FollowFireLocked = false;
+                    try {
+                        g.Ped.BlockPermanentEvents = false;
+                        g.Ped.WillDoDrivebys = true;
+                        GTA.Native.Function.Call("SET_CHAR_WILL_DO_DRIVEBYS", g.Ped, true);
+                        ApplyGuardCoverProfile(g.Ped, true, true, false, true);
+                    } catch { }
+
+                    bool alreadyFighting = false;
+                    Vector3 gPos = Vector3.Zero;
+                    try {
+                        gPos = g.Ped.Position;
+                        alreadyFighting = g.Ped.isShooting || g.Ped.isInCombat || GTA.Native.Function.Call<bool>("IS_PED_IN_COVER", g.Ped);
+                    } catch { continue; }
+                    if (alreadyFighting) continue;
+
+                    Ped aggTarget = null;
+                    if (Exists(playerTargeted) && !playerTargeted.isDead && !IsProtectedSpecialPed(playerTargeted)) {
+                        try {
+                            if (playerTargeted.Position.DistanceTo(gPos) <= 55.0f) aggTarget = playerTargeted;
+                        } catch { }
+                    }
+                    if (!Exists(aggTarget) && lethalTargets.Count > 0) {
+                        float bestD = 55.0f;
+                        for (int li = 0; li < lethalTargets.Count; li++) {
+                            Ped lt = lethalTargets[li];
+                            if (!Exists(lt) || lt.isDead) continue;
+                            try {
+                                float d = lt.Position.DistanceTo(gPos);
+                                if (d < bestD) { bestD = d; aggTarget = lt; }
+                            } catch { }
+                        }
+                    }
+                    if (!Exists(aggTarget) && unarmedAggressors.Count > 0) {
+                        float bestD = 30.0f;
+                        for (int ui = 0; ui < unarmedAggressors.Count; ui++) {
+                            Ped ua = unarmedAggressors[ui];
+                            if (!Exists(ua) || ua.isDead) continue;
+                            try {
+                                float d = ua.Position.DistanceTo(gPos);
+                                if (d < bestD) { bestD = d; aggTarget = ua; }
+                            } catch { }
+                        }
+                    }
+                    if (Exists(aggTarget)) {
+                        try { g.Ped.Task.FightAgainst(aggTarget); } catch { }
+                    }
+                }
+            }
+        }
+
+        private void UpdateWantedPoliceCombat(double deltaMs) {
+            policeCombatScanMs += deltaMs;
+            if (policeCombatScanMs < 600.0) return;
+            policeCombatScanMs = 0.0;
+
+            if (activeGuards.Count == 0) {
+                policeHateActive = false;
+                return;
+            }
+
+            int wanted = 0;
+            try { wanted = Player.WantedLevel; } catch { }
+            bool shouldHateCops = (wanted >= 2);
+
+            if (!shouldHateCops) {
+                if (policeHateActive) {
+                    policeHateActive = false;
+                    for (int i = 0; i < activeGuards.Count; i++) {
+                        GuardEntry g = activeGuards[i];
+                        if (!IsGuardAvailable(g)) continue;
+                        try { g.Ped.ChangeRelationship(RelationshipGroup.Cop, Relationship.Neutral); } catch { }
+                        if (!g.DrivingToWaypoint && g.EscortState == EscortVehState.None && !g.ScavengeActive && !g.RangedNoGunHoldActive && !IsGuardRepairing(g)) {
+                            ApplyTacticToGuard(g, GetEffectiveTactic(g));
+                        }
+                    }
+                }
+                return;
+            }
+
+            policeHateActive = true;
+
+            // Recolectar policias vivos cercanos una sola vez para toda la escuadra.
+            Vector3 playerPos = Vector3.Zero;
+            try { playerPos = Player.Character.Position; } catch { return; }
+            List<Ped> nearbyCops = new List<Ped>();
+            try {
+                Ped[] peds = World.GetPeds(playerPos, 65.0f);
+                if (peds != null) {
+                    for (int i = 0; i < peds.Length; i++) {
+                        Ped p = peds[i];
+                        if (!Exists(p) || p.isDead || IsActiveGuardPed(p)) continue;
+                        try {
+                            if (p.RelationshipGroup == RelationshipGroup.Cop) {
+                                nearbyCops.Add(p);
+                            }
+                        } catch { }
+                    }
+                }
+            } catch { }
+
+            for (int i = 0; i < activeGuards.Count; i++) {
+                GuardEntry g = activeGuards[i];
+                if (!IsGuardAvailable(g)) continue;
+
+                TacticMode eff = GetEffectiveTactic(g);
+                if (eff == TacticMode.Passive) {
+                    // Respetar alto el fuego total en modo Pasivo incluso con 2+ estrellas.
+                    try {
+                        g.Ped.ChangeRelationship(RelationshipGroup.Cop, Relationship.Neutral);
+                        g.Ped.WillDoDrivebys = false;
+                        GTA.Native.Function.Call("SET_CHAR_WILL_DO_DRIVEBYS", g.Ped, false);
+                    } catch { }
+                    continue;
+                }
+
+                // Garantizar hostilidad total hacia policias (2+ estrellas) en Seguir, Defender y Agresivo.
+                try {
+                    g.Ped.ChangeRelationship(RelationshipGroup.Cop, Relationship.Hate);
+                    g.Ped.WillDoDrivebys = true;
+                    GTA.Native.Function.Call("SET_CHAR_WILL_DO_DRIVEBYS", g.Ped, true);
+                } catch { }
+
+                if (g.DrivingToWaypoint || g.ScavengeActive || g.RangedNoGunHoldActive || IsGuardRepairing(g)) continue;
+                if (g.EscortState != EscortVehState.None && g.EscortIsDriver) continue;
+
+                try {
+                    g.Ped.BlockPermanentEvents = false;
+                } catch { }
+
+                if (nearbyCops.Count == 0) continue;
+
+                Vector3 gPos = Vector3.Zero;
+                bool inVeh = false;
+                bool alreadyShooting = false;
+                bool alreadyInCombat = false;
+                try {
+                    gPos = g.Ped.Position;
+                    inVeh = g.Ped.isInVehicle();
+                    alreadyShooting = g.Ped.isShooting;
+                    alreadyInCombat = g.Ped.isInCombat;
+                } catch { continue; }
+
+                // En modo Defender (Hold), respetar el perimetro de 38m alrededor de HoldPosition.
+                Vector3 anchorPos = (eff == TacticMode.Hold && g.HoldPosition != Vector3.Zero) ? g.HoldPosition : gPos;
+                float maxRange = (eff == TacticMode.Hold) ? 38.0f : 55.0f;
+
+                Ped nearestCop = null;
+                float bestDist = maxRange;
+                for (int ci = 0; ci < nearbyCops.Count; ci++) {
+                    Ped cop = nearbyCops[ci];
+                    if (!Exists(cop) || cop.isDead) continue;
+                    try {
+                        float d = cop.Position.DistanceTo(anchorPos);
+                        if (d < bestDist) {
+                            bestDist = d;
+                            nearestCop = cop;
+                        }
+                    } catch { }
+                }
+
+                if (!Exists(nearestCop)) continue;
+
+                if (inVeh) {
+                    if (!alreadyShooting) {
+                        try { g.Ped.Task.FightAgainst(nearestCop); } catch { }
+                    }
+                } else if (!alreadyShooting && !alreadyInCombat) {
+                    try { g.Ped.Task.FightAgainst(nearestCop); } catch { }
+                }
+            }
+        }
+
+        private void ToggleVehicleDiscipline() {
+            vehicleDisciplineEnabled = !vehicleDisciplineEnabled;
+            if (!vehicleDisciplineEnabled) {
+                ReleaseVehicleDisciplineLocks(false);
+            }
+            ShowMessage(L("Disciplina en vehiculos: ", "Vehicle discipline: ") + (vehicleDisciplineEnabled ? "ON" : "OFF"), 2400);
+            BuildMenuEntries();
         }
 
         private void GuardBanter(GuardEntry g, string text, string speech) {
@@ -136,7 +880,7 @@ namespace PaidBodyguardsMod {
                 if (!isMeleeFight) {
                     try {
                         if (!IsFirearmType(fighter.Ped.Weapons.CurrentType)) isMeleeFight = true;
-                        else if (FindArmedHostileNear(fighter.Ped.Position, 25.0f) == null) isMeleeFight = true;
+                        else if (FindBestLethalThreatNear(fighter.Ped.Position, 25.0f, Player.WantedLevel, Player.Character.Position) == null) isMeleeFight = true;
                     } catch { }
                 }
                 string[] pool = isMeleeFight ? BanterMeleeCombatLines : BanterCombatLines;
@@ -375,10 +1119,16 @@ namespace PaidBodyguardsMod {
                 if (activeGuards[i].OutOfAmmoBanterMs > 0.0) {
                     activeGuards[i].OutOfAmmoBanterMs = Math.Max(0.0, activeGuards[i].OutOfAmmoBanterMs - deltaMs);
                 }
+                if (activeGuards[i].JustEmptiedWeaponMs > 0.0) {
+                    activeGuards[i].JustEmptiedWeaponMs = Math.Max(0.0, activeGuards[i].JustEmptiedWeaponMs - deltaMs);
+                    if (activeGuards[i].JustEmptiedWeaponMs <= 0.0) {
+                        activeGuards[i].JustEmptiedWeapon = Weapon.Unarmed;
+                    }
+                }
             }
 
             weaponSwitchScanMs += deltaMs;
-            if (weaponSwitchScanMs < 800.0) return;
+            if (weaponSwitchScanMs < 400.0) return;
             weaponSwitchScanMs = 0.0;
 
             for (int i = 0; i < activeGuards.Count; i++) {
@@ -386,12 +1136,36 @@ namespace PaidBodyguardsMod {
                 if (!IsGuardAvailable(g) || g.MeleeWeaponHidden || g.DrivingToWaypoint || g.EscortState != EscortVehState.None) continue;
 
                 try {
+                    EnsureArsenalFromLegacy(g.Contact);
+                    // Memorizar que armas tenian >0 balas antes de sincronizar para detectar de inmediato si GTA IV acaba de soltar alguna vacia.
+                    List<Weapon> hadAmmoBefore = new List<Weapon>();
+                    for (int ai = 0; ai < g.Contact.Arsenal.Count; ai++) {
+                        GuardWeapon gw = g.Contact.Arsenal[ai];
+                        if (gw != null && IsFirearmType(gw.Type) && gw.Ammo > 0) hadAmmoBefore.Add(gw.Type);
+                    }
+
                     SyncGuardAmmoFromPed(g);
+
+                    for (int hi = 0; hi < hadAmmoBefore.Count; hi++) {
+                        Weapon hw = hadAmmoBefore[hi];
+                        GuardWeapon afterGw = FindArsenalWeapon(g.Contact, hw);
+                        if (afterGw != null && afterGw.Ammo <= 0) {
+                            g.JustEmptiedWeapon = hw;
+                            g.JustEmptiedWeaponMs = 8000.0;
+                            CleanupGuardDroppedEmptyWeapon(g, hw);
+                        }
+                    }
+
                     Weapon cur = g.Ped.Weapons.Current;
                     if (!IsEquippableWeapon(cur)) continue;
 
                     int curAmmo = ReadWeaponAmmo(g.Ped, cur);
                     if (curAmmo != 0) continue;
+
+                    // Si GTA IV solto fisicamente el arma vacia a los pies del guardia, limpiarla/ignorarla para evitar bucle de municion infinita.
+                    g.JustEmptiedWeapon = cur;
+                    g.JustEmptiedWeaponMs = 8000.0;
+                    CleanupGuardDroppedEmptyWeapon(g, cur);
 
                     // Buscar otra arma de fuego en su arsenal que aun tenga municion.
                     Weapon nextWeapon = Weapon.Unarmed;
@@ -548,20 +1322,147 @@ namespace PaidBodyguardsMod {
             return Weapon.Unarmed;
         }
 
-        private bool TryGetFirearmFromGroundObject(GTA.Object obj, Ped[] nearPeds, GuardEntry searcher, out Weapon weapon) {
+        private void MarkIgnoredEmptyWeaponObject(GTA.Object obj) {
+            if (obj == null) return;
+            try {
+                int h = obj.GetHashCode();
+                if (!ignoredEmptyWeaponObjHandles.Contains(h)) {
+                    ignoredEmptyWeaponObjHandles.Add(h);
+                    while (ignoredEmptyWeaponObjHandles.Count > 60) {
+                        ignoredEmptyWeaponObjHandles.RemoveAt(0);
+                    }
+                }
+            } catch { }
+        }
+
+        private bool IsGroundSpotAlreadyLooted(Vector3 pos, float radius) {
+            if (pos == Vector3.Zero) return false;
+            for (int i = 0; i < lootedGroundWeaponPositions.Count; i++) {
+                if (lootedGroundWeaponPositions[i].DistanceTo(pos) <= radius) return true;
+            }
+            return false;
+        }
+
+        private void MarkGroundSpotLooted(Vector3 pos) {
+            if (pos == Vector3.Zero) return;
+            lootedGroundWeaponPositions.Add(pos);
+            while (lootedGroundWeaponPositions.Count > 50) {
+                lootedGroundWeaponPositions.RemoveAt(0);
+            }
+        }
+
+        private void RemoveGroundWeaponObject(GTA.Object o, bool markSpotLooted) {
+            if (o == null) return;
+            MarkIgnoredEmptyWeaponObject(o);
+            try {
+                if (!o.Exists()) return;
+                Vector3 pos = o.Position;
+                if (markSpotLooted) MarkGroundSpotLooted(pos);
+                // Ocultar y hundir bajo el mapa antes de Delete(): GTA IV a veces ignora Delete() en pickups ambientales de armas.
+                try { GTA.Native.Function.Call("SET_OBJECT_VISIBLE", o, false); } catch { }
+                try { GTA.Native.Function.Call("SET_OBJECT_COORDINATES", o, pos.X, pos.Y, pos.Z - 120.0f); } catch { }
+                try { o.Delete(); } catch { }
+            } catch { }
+        }
+
+        private void CleanupGuardDroppedEmptyWeapon(GuardEntry g, Weapon emptyWeapon) {
+            if (g == null || !Exists(g.Ped) || !IsFirearmType(emptyWeapon)) return;
+            try {
+                EnsureGroundWeaponModelHashes();
+                Vector3 gPos = g.Ped.Position;
+                Ped[] nearDead = World.GetPeds(gPos, 4.5f);
+
+                GTA.Object[] objs = World.GetAllObjects();
+                if (objs == null) return;
+                for (int i = 0; i < objs.Length; i++) {
+                    GTA.Object o = objs[i];
+                    if (o == null) continue;
+                    try {
+                        if (!o.Exists() || o.isAttachedSomewhere) continue;
+                        Weapon ow;
+                        if (!groundWeaponModelHashes.TryGetValue(o.Model.Hash, out ow)) continue;
+                        if (ow != emptyWeapon) continue;
+                        Vector3 oPos = o.Position;
+                        float dGuard = oPos.DistanceTo(gPos);
+                        if (dGuard > 2.8f) continue;
+
+                        // Solo preservar el objeto si realmente pertenece a un cadaver enemigo mas cerca que el guardia (<= 1.4m).
+                        bool belongsToDeadEnemy = false;
+                        if (nearDead != null) {
+                            for (int di = 0; di < nearDead.Length; di++) {
+                                Ped dp = nearDead[di];
+                                if (!Exists(dp) || !dp.isDead || IsActiveGuardPed(dp) || IsSamePed(dp, Player.Character) || IsPedAlreadyLooted(dp)) continue;
+                                float dDead = dp.Position.DistanceTo(oPos);
+                                if (dDead <= 1.4f && dDead < dGuard) {
+                                    belongsToDeadEnemy = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (belongsToDeadEnemy) continue;
+
+                        RemoveGroundWeaponObject(o, false);
+                        break;
+                    } catch { }
+                }
+            } catch { }
+        }
+
+        private bool TryGetFirearmFromGroundObject(GTA.Object obj, Ped[] nearPeds, GuardEntry searcher, out Weapon weapon, out Ped matchedDead) {
             weapon = Weapon.Unarmed;
+            matchedDead = null;
             if (obj == null) return false;
             try {
                 if (!obj.Exists()) return false;
                 if (obj.isAttachedSomewhere) return false;
+                if (ignoredEmptyWeaponObjHandles.Contains(obj.GetHashCode())) return false;
                 int hash = obj.Model.Hash;
                 if (!groundWeaponModelHashes.TryGetValue(hash, out weapon) || !IsFirearmType(weapon)) return false;
 
                 Vector3 oPos = obj.Position;
+                if (IsGroundSpotAlreadyLooted(oPos, 1.8f)) return false;
+
+                // 1) Bloqueo estricto contra armas vacias soltadas por cualquier guardia propio.
+                for (int gi = 0; gi < activeGuards.Count; gi++) {
+                    GuardEntry ag = activeGuards[gi];
+                    if (ag == null || !Exists(ag.Ped) || ag.Ped.isDead) continue;
+                    try {
+                        float dGuard = ag.Ped.Position.DistanceTo(oPos);
+                        if (ag.JustEmptiedWeaponMs > 0.0 && ag.JustEmptiedWeapon == weapon && dGuard <= 3.8f) {
+                            RemoveGroundWeaponObject(obj, false);
+                            return false;
+                        }
+                        if (dGuard <= 1.8f) {
+                            GuardWeapon ownGw = FindArsenalWeapon(ag.Contact, weapon);
+                            if (ownGw != null && ownGw.Ammo <= 0) {
+                                RemoveGroundWeaponObject(obj, false);
+                                return false;
+                            }
+                        }
+                    } catch { }
+                }
+
+                // 2) Exigir un cadaver enemigo real y no saqueado pegado al arma (<= 2.6m) y compatible con esa arma.
+                float bestDeadDist = 2.61f;
                 if (nearPeds != null) {
                     for (int i = 0; i < nearPeds.Length; i++) {
                         Ped p = nearPeds[i];
-                        if (!Exists(p) || p.isDead) continue;
+                        if (!Exists(p)) continue;
+                        if (p.isDead) {
+                            if (!IsActiveGuardPed(p) && !IsSamePed(p, Player.Character) && !IsPedAlreadyLooted(p)) {
+                                try {
+                                    float dd = p.Position.DistanceTo(oPos);
+                                    if (dd < bestDeadDist) {
+                                        Weapon deadW = DetectDroppedFirearmFromDeadPed(p);
+                                        if (deadW == Weapon.Unarmed || deadW == weapon || GetWeaponFamily(deadW) == GetWeaponFamily(weapon)) {
+                                            bestDeadDist = dd;
+                                            matchedDead = p;
+                                        }
+                                    }
+                                } catch { }
+                            }
+                            continue;
+                        }
                         if (searcher != null && Exists(searcher.Ped) && IsSamePed(p, searcher.Ped)) continue;
                         try {
                             if (p.Position.DistanceTo(oPos) <= 0.85f && p.Weapons.Current == weapon) {
@@ -569,6 +1470,21 @@ namespace PaidBodyguardsMod {
                             }
                         } catch { }
                     }
+                }
+
+                if (!Exists(matchedDead)) {
+                    for (int gi = 0; gi < activeGuards.Count; gi++) {
+                        GuardEntry ag = activeGuards[gi];
+                        if (ag != null && Exists(ag.Ped) && !ag.Ped.isDead) {
+                            try {
+                                if (ag.Ped.Position.DistanceTo(oPos) <= 3.0f) {
+                                    MarkIgnoredEmptyWeaponObject(obj);
+                                    break;
+                                }
+                            } catch { }
+                        }
+                    }
+                    return false;
                 }
                 return true;
             } catch {
@@ -590,41 +1506,44 @@ namespace PaidBodyguardsMod {
         }
 
         private void CleanupDroppedWeaponAt(GTA.Object groundObj, Ped deadPed, Vector3 pickupPos, Weapon dropped) {
+            MarkGroundSpotLooted(pickupPos);
+
             if (groundObj != null) {
-                try { if (groundObj.Exists()) groundObj.Delete(); } catch { }
-            } else {
-                // Si el saqueo vino por cadaver, eliminar tambien el objeto fisico de arma cercano si existe en el suelo.
-                try {
-                    EnsureGroundWeaponModelHashes();
-                    GTA.Object[] objs = World.GetAllObjects();
-                    if (objs != null) {
-                        for (int i = 0; i < objs.Length; i++) {
-                            GTA.Object o = objs[i];
-                            if (o == null) continue;
-                            try {
-                                if (!o.Exists() || o.isAttachedSomewhere) continue;
-                                Weapon ow;
-                                if (!groundWeaponModelHashes.TryGetValue(o.Model.Hash, out ow)) continue;
-                                if (ow != dropped && GetWeaponFamily(ow) != GetWeaponFamily(dropped)) continue;
-                                if (o.Position.DistanceTo(pickupPos) <= 3.5f) {
-                                    o.Delete();
-                                    break;
-                                }
-                            } catch { }
-                        }
-                    }
-                } catch { }
+                RemoveGroundWeaponObject(groundObj, true);
             }
+
+            // Eliminar/ocultar tambien cualquier objeto fisico de arma del mismo tipo/familia en el punto saqueado.
+            try {
+                EnsureGroundWeaponModelHashes();
+                GTA.Object[] objs = World.GetAllObjects();
+                if (objs != null) {
+                    for (int i = 0; i < objs.Length; i++) {
+                        GTA.Object o = objs[i];
+                        if (o == null) continue;
+                        try {
+                            if (!o.Exists() || o.isAttachedSomewhere) continue;
+                            Weapon ow;
+                            if (!groundWeaponModelHashes.TryGetValue(o.Model.Hash, out ow)) continue;
+                            if (ow != dropped && GetWeaponFamily(ow) != GetWeaponFamily(dropped)) continue;
+                            if (o.Position.DistanceTo(pickupPos) <= 3.5f) {
+                                RemoveGroundWeaponObject(o, true);
+                                break;
+                            }
+                        } catch { }
+                    }
+                }
+            } catch { }
 
             if (Exists(deadPed)) {
                 MarkPedLooted(deadPed);
+                try { MarkGroundSpotLooted(deadPed.Position); } catch { }
                 try { deadPed.Weapons.RemoveAll(); } catch { }
                 try { lastKnownPedWeapon.Remove(deadPed.GetHashCode()); } catch { }
             }
 
             // Marcar cualquier cadaver pegado al arma fisica recogida para evitar doble saqueo.
             try {
-                Ped[] nearDead = World.GetPeds(pickupPos, 3.5f);
+                Ped[] nearDead = World.GetPeds(pickupPos, 4.5f);
                 if (nearDead != null) {
                     for (int i = 0; i < nearDead.Length; i++) {
                         Ped dp = nearDead[i];
@@ -777,6 +1696,8 @@ namespace PaidBodyguardsMod {
                     g.Contact.Ammo = finalAmmo;
                     try { g.Ped.Weapons.Select(equipped); } catch { }
                 }
+                // Animacion realista de agacharse + recoger del suelo (nativas oficiales de GTA IV).
+                try { GTA.Native.Function.Call("SET_CHAR_DUCKING_TIMED", g.Ped, 900); } catch { }
                 PlayUpperBodyGiveAnim(g.Ped);
 
                 GuardBanter(g, PickBanter(BanterScavengeLines), "GENERIC_YES");
@@ -803,6 +1724,10 @@ namespace PaidBodyguardsMod {
                 }
             }
 
+            if (scavengeObjectsCooldownMs > 0.0) {
+                scavengeObjectsCooldownMs = Math.Max(0.0, scavengeObjectsCooldownMs - deltaMs);
+            }
+
             scavengeScanMs += deltaMs;
             if (scavengeScanMs < 650.0) return;
             double stepMs = scavengeScanMs;
@@ -815,12 +1740,23 @@ namespace PaidBodyguardsMod {
             try { sharedNearPeds = World.GetPeds(Player.Character.Position, 38.0f); } catch { sharedNearPeds = null; }
             RecordNearbyArmedPeds(sharedNearPeds);
 
+            bool hasNearbyUnlootedDead = false;
+            if (sharedNearPeds != null) {
+                for (int pi = 0; pi < sharedNearPeds.Length; pi++) {
+                    Ped sp = sharedNearPeds[pi];
+                    if (Exists(sp) && sp.isDead && !IsSamePed(sp, Player.Character) && !IsActiveGuardPed(sp) && !IsPedAlreadyLooted(sp)) {
+                        hasNearbyUnlootedDead = true;
+                        break;
+                    }
+                }
+            }
+
             GTA.Object[] allWorldObjects = null;
             bool objectsFetched = false;
 
             for (int i = 0; i < activeGuards.Count; i++) {
                 GuardEntry g = activeGuards[i];
-                if (!IsGuardAvailable(g) || g.MeleeWeaponHidden || g.DrivingToWaypoint || g.EscortState != EscortVehState.None || g.Ped.isInVehicle() || IsGuardRepairing(g)) {
+                if (!IsGuardAvailable(g) || g.MeleeWeaponHidden || g.DrivingToWaypoint || g.EscortState != EscortVehState.None || g.Ped.isInVehicle() || IsGuardRepairing(g) || GetEffectiveTactic(g) == TacticMode.Passive) {
                     if (g.ScavengeActive) CancelGuardScavenge(g, 1500.0, false);
                     continue;
                 }
@@ -852,7 +1788,7 @@ namespace PaidBodyguardsMod {
                         g.ScavengeTargetObject = null;
                         g.ScavengeTargetPed = null;
                         g.ScavengeTargetPos = Vector3.Zero;
-                        g.ScavengeCooldownMs = 2000.0;
+                        g.ScavengeCooldownMs = 4000.0;
                         CompleteGuardScavengePickup(g, objValid ? objTarget : null, pedValid ? pedTarget : null, targetPos, dropped);
                         ApplyTacticToGuard(g, g.IndividualHold ? TacticMode.Hold : currentTactic);
                     } else if (dist > 34.0f) {
@@ -873,8 +1809,9 @@ namespace PaidBodyguardsMod {
                 bool hasEmptyGun = enableLimitedAmmo && !completelyDry && HasAnyEmptyFirearm(g);
                 if (!completelyDry && !hasEmptyGun) continue;
 
-                if (!objectsFetched) {
+                if (!objectsFetched && scavengeObjectsCooldownMs <= 0.0 && (hasNearbyUnlootedDead || completelyDry)) {
                     objectsFetched = true;
+                    scavengeObjectsCooldownMs = 2500.0;
                     try { allWorldObjects = World.GetAllObjects(); } catch { allWorldObjects = null; }
                 }
 
@@ -888,7 +1825,7 @@ namespace PaidBodyguardsMod {
                 float bestDist;
                 if (FindBestGroundScavengeTarget(g, i, completelyDry, searchRadius, sharedNearPeds, allWorldObjects, out bestObj, out bestDead, out bestPos, out bestWeapon, out bestDist)) {
                     if (bestDist <= 2.4f) {
-                        g.ScavengeCooldownMs = 2000.0;
+                        g.ScavengeCooldownMs = 4000.0;
                         CompleteGuardScavengePickup(g, bestObj, bestDead, bestPos, bestWeapon);
                         ApplyTacticToGuard(g, g.IndividualHold ? TacticMode.Hold : currentTactic);
                     } else {
@@ -908,19 +1845,21 @@ namespace PaidBodyguardsMod {
             Vector3 guardPos = Vector3.Zero;
             try { guardPos = g.Ped.Position; } catch { return false; }
 
-            // Capa 1 (principal): objetos fisicos de armas tirados en el suelo (w_glock..w_psg1).
+            // Capa 1 (principal): objetos fisicos de armas tirados en el suelo (w_glock..w_psg1) asociados a un cadaver enemigo real.
             if (allObjects != null && allObjects.Length > 0) {
                 for (int oi = 0; oi < allObjects.Length; oi++) {
                     GTA.Object o = allObjects[oi];
                     Weapon ow;
-                    if (!TryGetFirearmFromGroundObject(o, sharedNearPeds, g, out ow)) continue;
+                    Ped matchedDead;
+                    if (!TryGetFirearmFromGroundObject(o, sharedNearPeds, g, out ow, out matchedDead)) continue;
                     if (!DoesScavengeWeaponHelpGuard(g, completelyDry, ow)) continue;
 
                     bool claimedByMate = false;
                     for (int m = 0; m < activeGuards.Count; m++) {
-                        if (m != guardIndex && activeGuards[m].ScavengeActive && activeGuards[m].ScavengeTargetObject != null) {
+                        if (m != guardIndex && activeGuards[m].ScavengeActive) {
                             try {
-                                if (activeGuards[m].ScavengeTargetObject.Equals(o)) { claimedByMate = true; break; }
+                                if (activeGuards[m].ScavengeTargetObject != null && activeGuards[m].ScavengeTargetObject.Equals(o)) { claimedByMate = true; break; }
+                                if (Exists(matchedDead) && Exists(activeGuards[m].ScavengeTargetPed) && IsSamePed(activeGuards[m].ScavengeTargetPed, matchedDead)) { claimedByMate = true; break; }
                             } catch { }
                         }
                     }
@@ -935,7 +1874,7 @@ namespace PaidBodyguardsMod {
                     if (d <= searchRadius && d < bestDist) {
                         bestDist = d;
                         bestObj = o;
-                        bestDead = null;
+                        bestDead = matchedDead;
                         bestPos = oPos;
                         bestWeapon = ow;
                     }
@@ -972,6 +1911,7 @@ namespace PaidBodyguardsMod {
                         dpPos = dp.Position;
                         d = guardPos.DistanceTo(dpPos);
                     } catch { continue; }
+                    if (IsGroundSpotAlreadyLooted(dpPos, 1.8f)) continue;
 
                     // Si ya encontramos un objeto fisico justo al lado de este cadaver, preferir correr al objeto fisico.
                     if (bestObj != null && dpPos.DistanceTo(bestPos) <= 4.0f) continue;
@@ -1444,16 +2384,18 @@ namespace PaidBodyguardsMod {
 
             TacticMode next = TacticMode.Follow;
             // Ciclo individual: Follow -> Hold -> Aggressive -> Passive -> Follow
-            TacticMode current = g.IndividualHold ? TacticMode.Hold : currentTactic;
+            TacticMode current = GetEffectiveTactic(g);
             if (current == TacticMode.Follow) next = TacticMode.Hold;
             else if (current == TacticMode.Hold) next = TacticMode.Aggressive;
             else if (current == TacticMode.Aggressive) next = TacticMode.Passive;
             else next = TacticMode.Follow;
 
+            g.HasIndividualTactic = (next != currentTactic);
+            g.IndividualTactic = next;
             g.IndividualHold = (next == TacticMode.Hold);
             ApplyTacticToGuard(g, next);
             RestoreGlobalGroupSettingsIfNotHold();
-            ShowMessage(g.Contact.Name + " -> " + GetTacticLabel(next) + " (individual)", 2200);
+            ShowMessage(g.Contact.Name + " -> " + GetTacticLabel(next) + " (" + GetTacticShortRoleHint(next) + ")", 2400);
         }
 
         private void RestoreGlobalGroupSettingsIfNotHold() {
@@ -1499,6 +2441,8 @@ namespace PaidBodyguardsMod {
 
             for (int i = 0; i < activeGuards.Count; i++) {
                 activeGuards[i].IndividualHold = false;
+                activeGuards[i].HasIndividualTactic = false;
+                activeGuards[i].IndividualTactic = currentTactic;
                 ApplyTacticToGuard(activeGuards[i], currentTactic);
             }
 
@@ -1511,7 +2455,7 @@ namespace PaidBodyguardsMod {
                 GuardBanter(speaker, PickBanter(tLines), "GENERIC_YES");
             }
 
-            ShowMessage("Orden: " + GetTacticLabel(currentTactic) + " (" + activeGuards.Count + " guardias)", 3000);
+            ShowMessage(L("Orden: ", "Order: ") + GetTacticLabel(currentTactic) + " (" + GetTacticShortRoleHint(currentTactic) + " | " + activeGuards.Count + ")", 3000);
         }
 
         private string GetCombatStyleLabel(CombatStyleMode style) {
@@ -1573,11 +2517,18 @@ namespace PaidBodyguardsMod {
             // Escaneo cada 250 ms para no saturar el script con World.GetPeds cada frame.
             meleeScanMs += deltaMs;
             if (meleeScanMs < 250.0) return;
+            double stepMs = meleeScanMs;
             meleeScanMs = 0.0;
 
             for (int i = 0; i < activeGuards.Count; i++) {
                 GuardEntry g = activeGuards[i];
-                if (!Exists(g.Ped) || g.Ped.isDead || g.Downed || g.EscortState != EscortVehState.None || g.ScavengeActive) continue;
+                if (!Exists(g.Ped) || g.Ped.isDead || g.Downed || g.EscortState != EscortVehState.None || g.ScavengeActive || IsGuardRepairing(g)) continue;
+
+                TacticMode eff = GetEffectiveTactic(g);
+                if (eff == TacticMode.Passive) {
+                    if (g.MeleeWeaponHidden) ExitGuardMelee(g);
+                    continue;
+                }
 
                 if (combatStyle == CombatStyleMode.Ranged) {
                     if (g.MeleeWeaponHidden) ExitGuardMelee(g);
@@ -1589,8 +2540,13 @@ namespace PaidBodyguardsMod {
                         SaveGuardArsenalAmmo(g);
                         g.MeleeWeaponHidden = true;
                         g.MeleeTaskAssigned = false;
+                        g.MeleeRetaskTimerMs = 0.0;
+                        g.FollowFireLocked = false;
+                        g.FollowFireLockMs = 0.0;
                         try {
+                            g.MeleeLastHealth = g.Ped.Health;
                             g.Ped.BlockWeaponSwitching = true;
+                            g.Ped.BlockPermanentEvents = false;
                             g.Ped.Weapons.RemoveAll();
                         } catch { }
                         EquipMeleeLoadout(g);
@@ -1598,11 +2554,12 @@ namespace PaidBodyguardsMod {
                     Ped meleeTarget = FindHostilePedNear(g.Ped.Position, 16.0f, false);
                     if (meleeTarget == null) meleeTarget = FindHostilePedNear(Player.Character.Position, 16.0f, true);
                     if (meleeTarget != null) {
-                        UpdateGuardMelee(g, meleeTarget);
+                        UpdateGuardMelee(g, meleeTarget, stepMs);
                     } else {
                         // Mantener arma melee equipada sin devolver armas de fuego.
                         g.MeleeTarget = null;
                         g.MeleeTaskAssigned = false;
+                        g.MeleeRetaskTimerMs = 0.0;
                         try {
                             g.Ped.BlockPermanentEvents = false;
                             if (IsFirearmType(g.Ped.Weapons.CurrentType)) {
@@ -1614,9 +2571,15 @@ namespace PaidBodyguardsMod {
                     continue;
                 }
 
+                // En Agresivo (estilo Ambos) pueden usar sus armas libremente sin forzar cambio a punos.
+                if (eff == TacticMode.Aggressive) {
+                    if (g.MeleeWeaponHidden) ExitGuardMelee(g);
+                    continue;
+                }
+
                 Ped target = FindMeleeTargetForGuard(g, playerInMelee);
                 if (target != null) {
-                    UpdateGuardMelee(g, target);
+                    UpdateGuardMelee(g, target, stepMs);
                 } else {
                     ExitGuardMelee(g);
                 }
@@ -1624,38 +2587,66 @@ namespace PaidBodyguardsMod {
         }
 
         private Ped FindMeleeTargetForGuard(GuardEntry g, bool playerInMelee) {
+            Vector3 playerPos = Vector3.Zero;
+            int wanted = 0;
+            try {
+                playerPos = Player.Character.Position;
+                wanted = Player.WantedLevel;
+            } catch { return null; }
+
+            // No pelear a melee si hay un enemigo letal armado cerca o policia 2+ estrellas: prioriza armas de fuego.
+            if (wanted >= 2 || FindBestLethalThreatNear(g.Ped.Position, 26.0f, wanted, playerPos) != null) return null;
+
+            TacticMode eff = GetEffectiveTactic(g);
+            Vector3 anchor = (eff == TacticMode.Hold && g.HoldPosition != Vector3.Zero) ? g.HoldPosition : g.Ped.Position;
+            float maxDist = (eff == TacticMode.Hold) ? 6.5f : 12.0f;
+
             Ped target = null;
             try {
-                Ped near = FindHostilePedNear(g.Ped.Position, 12.0f, false);
-                if (near != null && !IsArmedWithGun(near)) target = near;
-            } catch {
-            }
+                Ped[] nearby = World.GetPeds(anchor, maxDist);
+                if (nearby != null) {
+                    float bestScore = float.MaxValue;
+                    for (int i = 0; i < nearby.Length; i++) {
+                        Ped cand = nearby[i];
+                        if (ClassifyPedThreat(cand, playerPos, wanted) != ThreatLevel.UnarmedAggressor) continue;
+                        float d = cand.Position.DistanceTo(anchor);
+                        if (d > maxDist) continue;
 
-            if (target == null && playerInMelee) {
+                        // Prioridad 1: quien acaba de golpear a este guardia concreto (contraataque directo).
+                        bool hitThisGuard = false;
+                        try {
+                            hitThisGuard = GTA.Native.Function.Call<bool>("HAS_CHAR_BEEN_DAMAGED_BY_CHAR", g.Ped, cand, false);
+                        } catch { }
+
+                        // Prioridad 2: repartir rivales entre companeros para evitar el limite de atacantes melee de GTA IV.
+                        int otherGuardsOnCand = 0;
+                        for (int oi = 0; oi < activeGuards.Count; oi++) {
+                            GuardEntry other = activeGuards[oi];
+                            if (other == g || !IsGuardAvailable(other) || !other.MeleeWeaponHidden) continue;
+                            if (other.MeleeTarget != null && Exists(other.MeleeTarget) && IsSamePed(other.MeleeTarget, cand)) {
+                                otherGuardsOnCand++;
+                            }
+                        }
+
+                        float score = d;
+                        if (hitThisGuard) score -= 10.0f;
+                        else score += otherGuardsOnCand * 5.0f;
+
+                        if (score < bestScore) { bestScore = score; target = cand; }
+                    }
+                }
+            } catch { }
+
+            if (target == null && playerInMelee && eff != TacticMode.Hold) {
                 try {
-                    Ped t = FindHostilePedNear(Player.Character.Position, 12.0f, true);
-                    if (t != null && !IsArmedWithGun(t)) target = t;
-                } catch {
-                }
+                    Ped targeted = Player.GetTargetedPed();
+                    if (Exists(targeted) && ClassifyPedThreat(targeted, playerPos, wanted) == ThreatLevel.UnarmedAggressor && targeted.Position.DistanceTo(playerPos) <= 12.0f) {
+                        target = targeted;
+                    }
+                } catch { }
             }
 
-            // No pelear a melee si hay un enemigo armado cerca: prioriza sobrevivir.
-            if (target != null && FindArmedHostileNear(g.Ped.Position, 25.0f) != null) return null;
             return target;
-        }
-
-        private Ped FindArmedHostileNear(Vector3 origin, float radius) {
-            try {
-                Ped[] nearby = World.GetPeds(origin, radius);
-                if (nearby == null) return null;
-                for (int i = 0; i < nearby.Length; i++) {
-                    Ped p = nearby[i];
-                    if (!IsHostileCandidate(p)) continue;
-                    if (IsArmedWithGun(p)) return p;
-                }
-            } catch {
-            }
-            return null;
         }
 
         private void EquipMeleeLoadout(GuardEntry g) {
@@ -1664,20 +2655,30 @@ namespace PaidBodyguardsMod {
                     GiveWeaponWithAmmo(g.Ped, g.Contact.MeleeWeapon, true, 1);
                 } else {
                     g.Ped.Weapons.Select(Weapon.Unarmed);
+                    GTA.Native.Function.Call("SET_CURRENT_CHAR_WEAPON", g.Ped, 0, true);
                 }
             } catch {
             }
         }
 
-        private void UpdateGuardMelee(GuardEntry g, Ped target) {
+        private void UpdateGuardMelee(GuardEntry g, Ped target, double stepMs) {
             bool entering = !g.MeleeWeaponHidden;
+            int curHp = 0;
+            try { curHp = g.Ped.Health; } catch { }
+
             if (entering) {
                 SaveGuardArsenalAmmo(g);
                 g.MeleeWeaponHidden = true;
                 g.MeleeTaskAssigned = false;
+                g.MeleeRetaskTimerMs = 0.0;
+                g.MeleeLastHealth = curHp;
+                g.FollowFireLocked = false;
+                g.FollowFireLockMs = 0.0;
                 try {
                     g.Ped.BlockWeaponSwitching = true;
-                    g.Ped.BlockPermanentEvents = true;
+                    // BlockPermanentEvents DEBE ser false en melee: con Weapons.RemoveAll() ya no puede sacar armas de fuego,
+                    // y permitir eventos evita que la IA melee de GTA IV se quede bloqueada en guardia recibiendo golpes.
+                    g.Ped.BlockPermanentEvents = false;
                     g.Ped.Weapons.RemoveAll();
                 } catch {
                 }
@@ -1686,8 +2687,9 @@ namespace PaidBodyguardsMod {
                     GuardBanter(g, PickBanter(BanterMeleeCombatLines), "GENERIC_INSULT");
                 }
             } else {
-                // Evitar que reaparezca un arma de fuego mientras esta en melee.
+                // Evitar que reaparezca un arma de fuego mientras esta en melee y asegurar eventos activos.
                 try {
+                    g.Ped.BlockPermanentEvents = false;
                     Weapon current = g.Ped.Weapons.CurrentType;
                     if (IsFirearmType(current)) {
                         g.Ped.Weapons.RemoveAll();
@@ -1707,9 +2709,30 @@ namespace PaidBodyguardsMod {
                 targetChanged = true;
             }
 
-            if (entering || !g.MeleeTaskAssigned || currentTargetGone || targetChanged) {
+            g.MeleeRetaskTimerMs += stepMs;
+            bool lostMeleeTask = false;
+            bool tookDamageWhilePassive = false;
+            if (!entering && g.MeleeTaskAssigned && !currentTargetGone && !targetChanged) {
+                bool inAnyCombat = false;
+                try { inAnyCombat = g.Ped.isInMeleeCombat || g.Ped.isInCombat; } catch { }
+                if (!inAnyCombat && g.MeleeRetaskTimerMs >= 1000.0) {
+                    lostMeleeTask = true;
+                } else if (curHp > 0 && g.MeleeLastHealth > 0 && curHp < g.MeleeLastHealth && g.MeleeRetaskTimerMs >= 2200.0) {
+                    // Si lleva >2.2s recibiendo golpes (por ejemplo atascado en guardia esperando turno melee), re-forzar ataque.
+                    tookDamageWhilePassive = true;
+                }
+            }
+            if (curHp > 0) g.MeleeLastHealth = curHp;
+
+            if (entering || !g.MeleeTaskAssigned || currentTargetGone || targetChanged || lostMeleeTask || tookDamageWhilePassive) {
                 g.MeleeTarget = target;
                 g.MeleeTaskAssigned = true;
+                g.MeleeRetaskTimerMs = 0.0;
+                if (tookDamageWhilePassive) {
+                    ClearCharDamageMemoryGta4(g.Ped);
+                    EquipMeleeLoadout(g);
+                }
+                try { g.Ped.BlockPermanentEvents = false; } catch { }
                 try { g.Ped.Task.ClearAll(); } catch { }
                 try {
                     g.Ped.Task.FightAgainst(target);
@@ -1729,8 +2752,10 @@ namespace PaidBodyguardsMod {
             GiveGuardArsenal(g.Ped, g.Contact, true);
             g.MeleeTarget = null;
             g.MeleeTaskAssigned = false;
+            g.MeleeRetaskTimerMs = 0.0;
+            g.MeleeLastHealth = 0;
             g.MeleeWeaponHidden = false;
-            ApplyTacticToGuard(g, currentTactic);
+            ApplyTacticToGuard(g, GetEffectiveTactic(g));
         }
 
         private void ExitMeleeMode() {
@@ -1887,27 +2912,32 @@ namespace PaidBodyguardsMod {
                 }
             } catch { }
 
-            // 2) Pared o columna real a <= 1.35m usando IS_LINE_OF_SIGHT_CLEAR en 8 direcciones a altura del pecho.
+            // 2) Pared o columna real a <= 1.25m usando nativa oficial de GTA IV IS_AREA_OCCUPIED (0x5BE1238D) a altura del pecho.
             try {
-                float z = origin.Z + 0.45f;
+                float minZ = origin.Z + 0.65f;
+                float maxZ = origin.Z + 1.65f;
                 for (int k = 0; k < 8; k++) {
                     double angle = k * (Math.PI / 4.0);
                     float dx = (float)Math.Cos(angle);
                     float dy = (float)Math.Sin(angle);
-                    bool wallDirClear = GTA.Native.Function.Call<bool>(
-                        "IS_LINE_OF_SIGHT_CLEAR",
-                        origin.X, origin.Y, z,
-                        origin.X + dx * 1.35f, origin.Y + dy * 1.35f, z,
+                    float wx = origin.X + dx * 1.05f;
+                    float wy = origin.Y + dy * 1.05f;
+                    bool wallHit = GTA.Native.Function.Call<bool>(
+                        "IS_AREA_OCCUPIED",
+                        wx - 0.30f, wy - 0.30f, minZ,
+                        wx + 0.30f, wy + 0.30f, maxZ,
                         true, true, false, true, false);
-                    if (wallDirClear) continue;
+                    if (!wallHit) continue;
 
                     // Comprobar que el lado opuesto esta despejado para no recostarse contra nada raro.
-                    bool frontDirClear = GTA.Native.Function.Call<bool>(
-                        "IS_LINE_OF_SIGHT_CLEAR",
-                        origin.X, origin.Y, z,
-                        origin.X - dx * 1.35f, origin.Y - dy * 1.35f, z,
+                    float fx = origin.X - dx * 1.05f;
+                    float fy = origin.Y - dy * 1.05f;
+                    bool frontBlocked = GTA.Native.Function.Call<bool>(
+                        "IS_AREA_OCCUPIED",
+                        fx - 0.30f, fy - 0.30f, minZ,
+                        fx + 0.30f, fy + 0.30f, maxZ,
                         true, false, false, false, false);
-                    if (!frontDirClear) continue;
+                    if (frontBlocked) continue;
 
                     // Mirar en direccion opuesta a la pared (-dx, -dy) -> espalda apoyada en la pared.
                     faceAwayHeading = ComputeHeadingFromDelta(-dx, -dy);
@@ -1965,35 +2995,68 @@ namespace PaidBodyguardsMod {
 
         private void OrderDefensiveCover(GuardEntry g) {
             if (!Exists(g.Ped)) return;
-            if (ammoAnimGuard == g) return;
+            if (ammoAnimGuard == g || g.MeleeWeaponHidden || IsGuardRepairing(g)) return;
             try {
-                bool inCombat = false;
-                try { inCombat = g.Ped.isInCombat || Player.Character.isInCombat; } catch { }
-                Ped hostile = FindHostilePedNear(g.Ped.Position, 30.0f, false);
-                if (hostile == null) {
-                    hostile = FindHostilePedNear(Player.Character.Position, 20.0f, false);
-                }
-                if (hostile != null || inCombat) {
+                Vector3 playerPos = Player.Character.Position;
+                int wanted = 0;
+                try { wanted = Player.WantedLevel; } catch { }
+                Vector3 holdPos = (g.HoldPosition != Vector3.Zero) ? g.HoldPosition : g.Ped.Position;
+                float distFromHold = g.Ped.Position.DistanceTo(holdPos);
+
+                // Control estricto de perimetro: si el guardia se alejo >12m de su puesto, regresa de inmediato.
+                if (!g.Ped.isInVehicle() && distFromHold > 12.0f && distFromHold < 35.0f) {
                     StopHoldIdleAnim(g);
-                    if (hostile != null) {
-                        // Defender: mantiene posicion pero responde a amenazas cercanas (quien te ataque o los ataque).
+                    g.Ped.Task.ClearAll();
+                    g.Ped.Task.RunTo(holdPos, true);
+                    return;
+                }
+
+                // Defender solo dispara a amenazas LETALES dentro de su perimetro (nunca a civiles desarmados).
+                Ped lethal = FindBestLethalThreatNear(holdPos, 32.0f, wanted, playerPos);
+                if (lethal == null && playerPos.DistanceTo(holdPos) <= 22.0f) {
+                    lethal = FindBestLethalThreatNear(playerPos, 22.0f, wanted, playerPos);
+                }
+
+                if (lethal != null) {
+                    StopHoldIdleAnim(g);
+                    g.Ped.BlockPermanentEvents = false;
+                    ApplyGuardCoverProfile(g.Ped, true, true, true, true);
+                    g.Ped.SetDefensiveArea(holdPos, 14.0f);
+                    bool alreadyEngaged = false;
+                    try {
+                        alreadyEngaged = g.Ped.isShooting || g.Ped.isInCombat || GTA.Native.Function.Call<bool>("IS_PED_IN_COVER", g.Ped);
+                    } catch { }
+                    if (!alreadyEngaged) {
                         g.Ped.Task.ClearAll();
-                        g.Ped.Task.FightAgainst(hostile, 10000);
+                        g.Ped.Task.FightAgainst(lethal, 10000);
                     }
                 } else if (!g.Ped.isInVehicle() && healStage == HealStage.None && reviveStage == 0) {
+                    // Si un civil desarmado se acerca justo al puesto en estilo A distancia, intimidarlo sin disparar.
+                    if (combatStyle == CombatStyleMode.Ranged && fireDisciplineEnabled) {
+                        try {
+                            Ped[] closePeds = World.GetPeds(holdPos, 6.5f);
+                            if (closePeds != null) {
+                                for (int ci = 0; ci < closePeds.Length; ci++) {
+                                    if (ClassifyPedThreat(closePeds[ci], playerPos, wanted) == ThreatLevel.UnarmedAggressor) {
+                                        IntimidateSingleUnarmedPed(closePeds[ci]);
+                                    }
+                                }
+                            }
+                        } catch { }
+                    }
+
                     // Si alguien lo empujo o se alejo de su punto de defensa, volver a HoldPosition antes de animar.
-                    float distFromHold = (g.HoldPosition != Vector3.Zero) ? g.Ped.Position.DistanceTo(g.HoldPosition) : 0.0f;
                     if (distFromHold > 1.8f && distFromHold < 25.0f) {
                         g.HoldIdleAnimActive = false;
                         g.HoldIdleTimerMs = 0.0;
                         try {
                             g.Ped.Task.ClearAll();
-                            g.Ped.Task.GoTo(g.HoldPosition);
+                            g.Ped.Task.GoTo(holdPos);
                         } catch { }
                         return;
                     }
 
-                    // Sin combate en modo Defender: alternar animaciones ambientales en su punto asignado.
+                    // Sin combate en modo Defender: mantener calma y alternar animaciones ambientales en su punto asignado.
                     if (!g.HoldIdleAnimActive) {
                         g.HoldIdleTimerMs += 1200.0;
                         if (g.HoldIdleTimerMs >= 3600.0) {
@@ -2042,6 +3105,16 @@ namespace PaidBodyguardsMod {
             if (mode != TacticMode.Hold) {
                 StopHoldIdleAnim(g);
             }
+            if (mode == TacticMode.Aggressive || mode == TacticMode.Hold || mode == TacticMode.Passive) {
+                g.VehDisciplineLocked = false;
+            }
+            g.FollowFireLocked = false;
+            if (mode != TacticMode.Passive && g.PassiveHolstered) {
+                g.PassiveHolstered = false;
+                if (!g.MeleeWeaponHidden && combatStyle != CombatStyleMode.Melee && IsEquippableWeapon(g.Contact.PrimaryWeapon)) {
+                    try { g.Ped.Weapons.Select(g.Contact.PrimaryWeapon); } catch { }
+                }
+            }
             try {
                 if (g.Blip != null && g.Blip.Exists()) {
                     g.Blip.Color = GetBlipColorForGuard(g.Contact, mode);
@@ -2070,9 +3143,16 @@ namespace PaidBodyguardsMod {
                     Player.Group.SeparationRange = 40.0f;
                     ApplyGroupFormation();
                     g.Ped.BlockPermanentEvents = false;
-                    g.Ped.Task.ClearAll();
+                    g.Ped.WillDoDrivebys = true;
+                    if (!g.MeleeWeaponHidden) {
+                        g.Ped.Task.ClearAll();
+                    } else {
+                        g.MeleeTaskAssigned = false;
+                    }
                     try {
-                        GTA.Native.Function.Call("SET_CHAR_WILL_USE_COVER", g.Ped, false);
+                        GTA.Native.Function.Call("REMOVE_CHAR_DEFENSIVE_AREA", g.Ped);
+                        GTA.Native.Function.Call("SET_CHAR_WILL_DO_DRIVEBYS", g.Ped, true);
+                        ApplyGuardCoverProfile(g.Ped, true, true, true, true);
                     } catch {
                     }
                 } else if (mode == TacticMode.Hold) {
@@ -2084,14 +3164,22 @@ namespace PaidBodyguardsMod {
                     Player.Group.SeparationRange = 1000.0f;
                     g.HoldPosition = g.Ped.Position;
                     g.Ped.BlockPermanentEvents = false;
-                    g.Ped.Task.ClearAll();
-                    g.Ped.SetDefensiveArea(g.HoldPosition, 15.0f);
+                    g.Ped.WillDoDrivebys = true;
+                    if (!g.MeleeWeaponHidden) {
+                        g.Ped.Task.ClearAll();
+                    } else {
+                        g.MeleeTaskAssigned = false;
+                    }
+                    g.Ped.SetDefensiveArea(g.HoldPosition, 14.0f);
                     try {
-                        GTA.Native.Function.Call("SET_CHAR_WILL_USE_COVER", g.Ped, true);
+                        GTA.Native.Function.Call("SET_CHAR_WILL_DO_DRIVEBYS", g.Ped, true);
+                        ApplyGuardCoverProfile(g.Ped, true, true, true, true);
                     } catch {
                     }
-                    g.Ped.Task.GuardCurrentPosition();
-                    OrderDefensiveCover(g);
+                    if (!g.MeleeWeaponHidden) {
+                        g.Ped.Task.GuardCurrentPosition();
+                        OrderDefensiveCover(g);
+                    }
                 } else if (mode == TacticMode.Aggressive) {
                     if (!Player.Group.isMember(g.Ped)) {
                         Player.Group.AddMember(g.Ped, true);
@@ -2099,28 +3187,108 @@ namespace PaidBodyguardsMod {
                     SetGroupFollowNever(false);
                     Player.Group.SeparationRange = 65.0f;
                     g.Ped.BlockPermanentEvents = false;
-                    g.Ped.Task.ClearAll();
-                    g.Ped.Task.FightAgainstHatedTargets(50.0f);
+                    g.Ped.WillDoDrivebys = true;
+                    if (!g.MeleeWeaponHidden) {
+                        g.Ped.Task.ClearAll();
+                    } else {
+                        g.MeleeTaskAssigned = false;
+                    }
                     try {
-                        GTA.Native.Function.Call("SET_CHAR_WILL_USE_COVER", g.Ped, false);
+                        GTA.Native.Function.Call("REMOVE_CHAR_DEFENSIVE_AREA", g.Ped);
+                        GTA.Native.Function.Call("SET_CHAR_WILL_DO_DRIVEBYS", g.Ped, true);
+                        ApplyGuardCoverProfile(g.Ped, true, true, false, true);
                     } catch {
                     }
+                    if (!g.MeleeWeaponHidden) {
+                        g.Ped.Task.FightAgainstHatedTargets(55.0f);
+                    }
                 } else {
-                    // Pasivo/Discreto: siguen al jugador pero no inician peleas.
+                    // Pasivo: alto el fuego total, arma enfundada, cero ataques (ni con 2+ estrellas), siguen y se cubren.
+                    if (g.MeleeWeaponHidden) ExitGuardMelee(g);
                     if (!Player.Group.isMember(g.Ped)) {
                         Player.Group.AddMember(g.Ped, true);
                     }
                     SetGroupFollowNever(false);
                     Player.Group.SeparationRange = 35.0f;
                     g.Ped.BlockPermanentEvents = true;
+                    g.Ped.WillDoDrivebys = false;
+                    g.Ped.ChangeRelationship(RelationshipGroup.Cop, Relationship.Neutral);
                     g.Ped.Task.ClearAll();
                     try {
-                        GTA.Native.Function.Call("SET_CHAR_WILL_USE_COVER", g.Ped, false);
+                        GTA.Native.Function.Call("REMOVE_CHAR_DEFENSIVE_AREA", g.Ped);
+                        if (!g.Ped.isInVehicle()) {
+                            g.Ped.Weapons.Select(Weapon.Unarmed);
+                            g.PassiveHolstered = true;
+                        }
+                        GTA.Native.Function.Call("SET_CHAR_WILL_DO_DRIVEBYS", g.Ped, false);
+                        ApplyGuardCoverProfile(g.Ped, true, true, false, false);
                     } catch {
                     }
                 }
             } catch {
             }
+        }
+
+        private void ComputeWeaponAmmoPurchase(Weapon w, int currentAmmo, out int addAmmo, out int cost) {
+            addAmmo = 0;
+            cost = 0;
+            if (!IsFirearmType(w)) return;
+            int max = GetMaxAmmoForWeapon(w);
+            int missing = max - Math.Max(0, currentAmmo);
+            if (missing <= 0) return;
+            int pack = GetPackAmmoForWeapon(w);
+            addAmmo = Math.Min(pack, missing);
+            int fullCost = GetAmmoPackCostForWeapon(w);
+            if (fullCost <= 0) {
+                cost = 0;
+            } else if (addAmmo >= pack) {
+                cost = fullCost;
+            } else {
+                cost = Math.Max(15, (int)Math.Ceiling(fullCost * ((double)addAmmo / (double)Math.Max(1, pack))));
+            }
+        }
+
+        private int ComputeGuardAmmoRefillCost(GuardContact c, out int weaponsNeeding) {
+            weaponsNeeding = 0;
+            if (c == null) return 0;
+            EnsureArsenalFromLegacy(c);
+            int total = 0;
+            for (int i = 0; i < c.Arsenal.Count; i++) {
+                GuardWeapon gw = c.Arsenal[i];
+                if (gw == null || !IsFirearmType(gw.Type)) continue;
+                int add, cost;
+                ComputeWeaponAmmoPurchase(gw.Type, gw.Ammo, out add, out cost);
+                if (add > 0) {
+                    weaponsNeeding++;
+                    total += cost;
+                }
+            }
+            return total;
+        }
+
+        private string BuildAmmoRefillBreakdown() {
+            if (!enableLimitedAmmo || activeGuards.Count == 0) return "";
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < activeGuards.Count; i++) {
+                GuardEntry g = activeGuards[i];
+                if (!IsGuardAvailable(g)) continue;
+                EnsureArsenalFromLegacy(g.Contact);
+                StringBuilder line = new StringBuilder();
+                for (int ai = 0; ai < g.Contact.Arsenal.Count; ai++) {
+                    GuardWeapon gw = g.Contact.Arsenal[ai];
+                    if (gw == null || !IsFirearmType(gw.Type)) continue;
+                    int add, cost;
+                    ComputeWeaponAmmoPurchase(gw.Type, gw.Ammo, out add, out cost);
+                    if (add <= 0) continue;
+                    if (line.Length > 0) line.Append(", ");
+                    line.Append(GetShortWeaponName(gw.Type)).Append(" +").Append(add).Append(" ($").Append(cost).Append(")");
+                }
+                if (line.Length > 0) {
+                    if (sb.Length > 0) sb.Append("\n");
+                    sb.Append(g.Contact.Name).Append(": ").Append(line.ToString());
+                }
+            }
+            return sb.ToString();
         }
 
         private int CountGuardsNeedingAmmo() {
@@ -2129,9 +3297,9 @@ namespace PaidBodyguardsMod {
             for (int i = 0; i < activeGuards.Count; i++) {
                 GuardEntry g = activeGuards[i];
                 if (!IsGuardAvailable(g)) continue;
-                bool needsPrimary = IsEquippableWeapon(g.Contact.PrimaryWeapon) && g.Contact.Ammo < ammoMax;
-                bool needsSecondary = IsEquippableWeapon(g.Contact.SecondaryWeapon) && g.Contact.SecondaryAmmo < ammoMax;
-                if (needsPrimary || needsSecondary) n++;
+                int wNeed;
+                ComputeGuardAmmoRefillCost(g.Contact, out wNeed);
+                if (wNeed > 0) n++;
             }
             return n;
         }
@@ -2149,10 +3317,14 @@ namespace PaidBodyguardsMod {
         private int GetAmmoPackCostForWeapon(Weapon w) {
             if (w == Weapon.Handgun_Glock) return ammoCostPistol;
             if (w == Weapon.Handgun_DesertEagle) return ammoCostDeagle;
-            if (w == Weapon.SMG_Uzi || w == Weapon.SMG_MP5) return ammoCostSMG;
-            if (w == Weapon.Shotgun_Basic || w == Weapon.Shotgun_Baretta) return ammoCostShotgun;
+            if (w == Weapon.SMG_Uzi) return ammoCostUzi;
+            if (w == Weapon.SMG_MP5) return ammoCostSMG;
+            if (w == Weapon.Shotgun_Basic) return ammoCostShotgun;
+            if (w == Weapon.Shotgun_Baretta) return ammoCostCombatShotgun;
             if (w == Weapon.Rifle_AK47) return ammoCostAK47;
             if (w == Weapon.Rifle_M4) return ammoCostM4;
+            if (w == Weapon.SniperRifle_M40A1) return ammoCostSniper;
+            if (w == Weapon.SniperRifle_Basic) return ammoCostCombatSniper;
             return costAmmoPack;
         }
 
@@ -2162,9 +3334,8 @@ namespace PaidBodyguardsMod {
             for (int i = 0; i < activeGuards.Count; i++) {
                 GuardEntry g = activeGuards[i];
                 if (!IsGuardAvailable(g)) continue;
-                bool needsPrimary = IsEquippableWeapon(g.Contact.PrimaryWeapon) && g.Contact.Ammo < ammoMax;
-                bool needsSecondary = IsEquippableWeapon(g.Contact.SecondaryWeapon) && g.Contact.SecondaryAmmo < ammoMax;
-                if (needsPrimary || needsSecondary) total += GetAmmoPackCostForWeapon(g.Contact.PrimaryWeapon);
+                int wNeed;
+                total += ComputeGuardAmmoRefillCost(g.Contact, out wNeed);
             }
             return total;
         }
@@ -2186,12 +3357,15 @@ namespace PaidBodyguardsMod {
 
             SyncActiveContacts();
             List<GuardEntry> needy = new List<GuardEntry>();
+            int totalCost = 0;
             for (int i = 0; i < activeGuards.Count; i++) {
                 GuardEntry g = activeGuards[i];
-                bool needsPrimary = IsEquippableWeapon(g.Contact.PrimaryWeapon) && g.Contact.Ammo < GetMaxAmmoForWeapon(g.Contact.PrimaryWeapon);
-                bool needsSecondary = IsEquippableWeapon(g.Contact.SecondaryWeapon) && g.Contact.SecondaryAmmo < GetMaxAmmoForWeapon(g.Contact.SecondaryWeapon);
-                if (needsPrimary || needsSecondary) {
+                if (!IsGuardAvailable(g)) continue;
+                int wNeed;
+                int gCost = ComputeGuardAmmoRefillCost(g.Contact, out wNeed);
+                if (wNeed > 0) {
                     needy.Add(g);
+                    totalCost += gCost;
                 }
             }
 
@@ -2200,24 +3374,28 @@ namespace PaidBodyguardsMod {
                 return;
             }
 
-            int totalCost = 0;
-            for (int i = 0; i < needy.Count; i++) totalCost += GetAmmoPackCostForWeapon(needy[i].Contact.PrimaryWeapon);
             if (!CanAfford(totalCost)) return;
 
             Player.Money -= totalCost;
+            int refilledWeapons = 0;
             for (int i = 0; i < needy.Count; i++) {
-                GuardContact c = needy[i].Contact;
-                c.Ammo = ClampInt(c.Ammo + GetPackAmmoForWeapon(c.PrimaryWeapon), 0, GetMaxAmmoForWeapon(c.PrimaryWeapon));
-                c.SecondaryAmmo = ClampInt(c.SecondaryAmmo + GetPackAmmoForWeapon(c.SecondaryWeapon), 0, GetMaxAmmoForWeapon(c.SecondaryWeapon));
-                GuardWeapon packPrimary = FindArsenalWeapon(c, c.PrimaryWeapon);
-                if (packPrimary != null) packPrimary.Ammo = c.Ammo;
-                GuardWeapon packSecondary = FindArsenalWeapon(c, c.SecondaryWeapon);
-                if (packSecondary != null) packSecondary.Ammo = c.SecondaryAmmo;
-                ApplyWeaponAmmo(needy[i].Ped, c.PrimaryWeapon, c.Ammo);
-                ApplyWeaponAmmo(needy[i].Ped, c.SecondaryWeapon, c.SecondaryAmmo);
+                GuardEntry g = needy[i];
+                GuardContact c = g.Contact;
+                EnsureArsenalFromLegacy(c);
+                for (int ai = 0; ai < c.Arsenal.Count; ai++) {
+                    GuardWeapon gw = c.Arsenal[ai];
+                    if (gw == null || !IsFirearmType(gw.Type)) continue;
+                    int add, wCost;
+                    ComputeWeaponAmmoPurchase(gw.Type, gw.Ammo, out add, out wCost);
+                    if (add <= 0) continue;
+                    gw.Ammo = ClampInt(gw.Ammo + add, 0, GetMaxAmmoForWeapon(gw.Type));
+                    ApplyWeaponAmmo(g.Ped, gw.Type, gw.Ammo);
+                    refilledWeapons++;
+                }
+                SyncPrimarySecondary(c);
             }
             SaveRosterIfEnabled();
-            ShowMessage("Municion repuesta a " + needy.Count + " guardia(s) (-$" + totalCost + ").", 3500);
+            ShowMessage("Municion repuesta (" + refilledWeapons + " arma(s) / " + needy.Count + " guardia(s)): -$" + totalCost + ".", 3500);
         }
 
         private void TryShareAmmo() {
@@ -2514,6 +3692,8 @@ namespace PaidBodyguardsMod {
                 return;
             }
             g.IndividualHold = true;
+            g.HasIndividualTactic = true;
+            g.IndividualTactic = TacticMode.Hold;
             ApplyTacticToGuard(g, TacticMode.Hold);
             RestoreGlobalGroupSettingsIfNotHold();
             ShowMessage(g.Contact.Name + " mantiene esta posicion.", 2500);
@@ -2529,6 +3709,8 @@ namespace PaidBodyguardsMod {
                 return;
             }
             g.IndividualHold = false;
+            g.HasIndividualTactic = false;
+            g.IndividualTactic = currentTactic;
             ApplyTacticToGuard(g, currentTactic);
             ShowMessage(g.Contact.Name + " vuelve a la tactica global (" + GetTacticLabel(currentTactic) + ").", 2500);
             BuildMenuEntries();

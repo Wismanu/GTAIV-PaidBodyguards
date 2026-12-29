@@ -493,22 +493,21 @@ namespace PaidBodyguardsMod {
                     if (cand.DistanceTo(bossPos) < 2.0f) continue;
                     if (otherPos != Vector3.Zero && cand.DistanceTo(otherPos) < 2.2f) continue;
 
-                    // Comprobar que no quede dentro de un muro solido (sin bloquear por maleza/objetos pequenos).
-                    bool clearRoof = GTA.Native.Function.Call<bool>(
-                        "IS_LINE_OF_SIGHT_CLEAR",
-                        cand.X, cand.Y, cand.Z + 1.6f,
-                        cand.X, cand.Y, cand.Z + 0.35f,
-                        true, false, false, false, false);
-                    if (!clearRoof) continue;
+                    // Validar/ajustar punto seguro caminable con nativa oficial de GTA IV GET_SAFE_POSITION_FOR_CHAR (0x5D877285).
+                    GTA.Native.Pointer sx = new GTA.Native.Pointer(typeof(float));
+                    GTA.Native.Pointer sy = new GTA.Native.Pointer(typeof(float));
+                    GTA.Native.Pointer sz = new GTA.Native.Pointer(typeof(float));
+                    bool safeOk = GTA.Native.Function.Call<bool>("GET_SAFE_POSITION_FOR_CHAR", cand.X, cand.Y, cand.Z, true, sx, sy, sz);
+                    if (safeOk) {
+                        Vector3 safePt = new Vector3((float)sx, (float)sy, (float)sz);
+                        if (safePt.DistanceTo(bossPos) >= 2.0f && safePt.DistanceTo(bossPos) <= 12.5f && Math.Abs(safePt.Z - bossPos.Z) <= 2.6f) {
+                            cand = safePt;
+                        }
+                    }
 
-                    // En los primeros intentos preferir linea despejada desde el jefe; luego confiar en el navmesh.
+                    // En los primeros intentos exigir continuidad de suelo despejada desde el jefe.
                     if (attempt < 6) {
-                        bool clearFromBoss = GTA.Native.Function.Call<bool>(
-                            "IS_LINE_OF_SIGHT_CLEAR",
-                            bossPos.X, bossPos.Y, bossPos.Z + 0.9f,
-                            cand.X, cand.Y, cand.Z + 0.9f,
-                            true, false, false, false, false);
-                        if (!clearFromBoss) continue;
+                        if (!IsLineClearEnv(new Vector3(bossPos.X, bossPos.Y, bossPos.Z + 0.9f), new Vector3(cand.X, cand.Y, cand.Z + 0.9f), false, false)) continue;
                     }
 
                     dest = cand;
@@ -955,7 +954,9 @@ namespace PaidBodyguardsMod {
             if (activeFixerZone == null) return;
 
             CleanupGuards();
+            SyncActiveContacts();
             int totalAmmoCost = GetTotalAmmoPackCost();
+            string ammoBreakdown = BuildAmmoRefillBreakdown();
             int missingKits = CountMissingMedkits();
             int totalKitCost = missingKits * costMedkitRefill;
 
@@ -977,8 +978,11 @@ namespace PaidBodyguardsMod {
                 }
             }
 
-            AddMenuEntry(L("Comprar municion ($", "Buy ammo ($") + totalAmmoCost + ")", L("Repone municion al equipo (precio por arma). Necesitan: ", "Refill ammo for your squad (priced per weapon). Needing: ") + CountGuardsNeedingAmmo() + ".", true, () => ExecuteRecruiterPurchase(TryBuyAmmo, false), System.Drawing.Color.White, true);
-            AddMenuEntry(L("Recargar botiquines ($", "Refill medkits ($") + totalKitCost + ")", L("Recarga botiquines de medicos/elites. Faltan: ", "Refill medkits for medics/elites. Missing: ") + missingKits + ".", true, () => ExecuteRecruiterPurchase(TryRefillMedkits, false), System.Drawing.Color.White, true);
+            string ammoInfo = L("Repone un cargador/paquete realista por cada arma con espacio libre (precio proporcional segun calibre y balas faltantes).", "Refills one realistic ammo pack per weapon with room left (proportionally priced by caliber and missing rounds).")
+                + L("\nGuardias necesitando municion: ", "\nGuards needing ammo: ") + CountGuardsNeedingAmmo()
+                + (!string.IsNullOrEmpty(ammoBreakdown) ? ("\n\n" + ammoBreakdown) : L("\n\nTodo el equipo tiene la municion llena.", "\n\nAll squad weapons are full."));
+            AddMenuEntry(L("Comprar municion ($", "Buy ammo ($") + totalAmmoCost + ")", ammoInfo, true, () => ExecuteRecruiterPurchase(TryBuyAmmo, true), System.Drawing.Color.White, true);
+            AddMenuEntry(L("Recargar botiquines ($", "Refill medkits ($") + totalKitCost + ")", L("Recarga botiquines de medicos/elites. Faltan: ", "Refill medkits for medics/elites. Missing: ") + missingKits + ".", true, () => ExecuteRecruiterPurchase(TryRefillMedkits, true), System.Drawing.Color.White, true);
         }
 
         private void BuildFixerGuardWeaponsMenuEntries() {

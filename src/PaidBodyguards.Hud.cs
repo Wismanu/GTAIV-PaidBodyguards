@@ -116,7 +116,8 @@ namespace PaidBodyguardsMod {
         }
 
         private void DrawGuardHud(GTA.GraphicsEventArgs e) {
-            if (!showGuardHud || menuOpen || isCinematicActive || hideGuardHudForVehicleAim) return;
+            if (!showGuardHud || menuOpen || isCinematicActive) return;
+            if (!hudGuardBottomRight && hideGuardHudForVehicleAim) return;
             if (activeGuards.Count == 0) return;
 
             EnsureGuardHudFont();
@@ -125,8 +126,15 @@ namespace PaidBodyguardsMod {
             if (selectedGuardIndex >= activeGuards.Count) selectedGuardIndex = -1;
             hudDrawnBoxes.Clear();
 
-            // Info y dialogos flotantes encima de cada companero (solo DrawText con borde, cero rectangulos = cero parpadeo).
             int guardCount = activeGuards.Count;
+            if (hudGuardBottomRight) {
+                DrawGuardHudBottomRightPanel(e, guardCount);
+            }
+
+            // En modo apuntado desde vehiculo, ocultar etiquetas flotantes sobre la cabeza para no estorbar la mira.
+            if (hideGuardHudForVehicleAim) return;
+
+            // Info (o solo nombre en modo abajo-derecha) y dialogos flotantes encima de cada companero.
             for (int i = 0; i < guardCount; i++) {
                 if (i >= activeGuards.Count) break;
                 GuardEntry g = activeGuards[i];
@@ -135,16 +143,24 @@ namespace PaidBodyguardsMod {
                 bool inVeh = g.HudInVehicle;
                 bool showVehHeadMode = inVeh && (vehSelectHeadHudMs > 0.0);
 
-                // Usar g.Ped.Position en tiempo real cada frame (60+ FPS, cero arrastre en coche en movimiento)
-                // sumado al desplazamiento local de la cabeza cacheado en OnTick (cero llamadas a GetBonePosition en PerFrameDrawing).
+                // En modo identificacion dentro de vehiculo (o modo nombre-encima en vehiculo), proyectar el asiento exacto en espacio local del coche.
                 Vector3 headPos;
                 try {
-                    headPos = g.Ped.Position;
-                    if (showVehHeadMode && g.HudHeadValid) {
-                        headPos += g.HudHeadOffset;
-                        headPos.Z += 0.28f;
+                    if ((showVehHeadMode || (hudGuardBottomRight && inVeh)) && g.HudHeadValid && g.HudVehicle != null && g.HudVehicle.Exists()) {
+                        Vector3 vp = g.HudVehicle.Position;
+                        double rad = g.HudVehicle.Heading * (Math.PI / 180.0);
+                        float fx = -(float)Math.Sin(rad);
+                        float fy = (float)Math.Cos(rad);
+                        float rx = (float)Math.Cos(rad);
+                        float ry = (float)Math.Sin(rad);
+                        Vector3 loc = g.HudHeadOffset;
+                        headPos = new Vector3(
+                            vp.X + (rx * loc.X) + (fx * loc.Y),
+                            vp.Y + (ry * loc.X) + (fy * loc.Y),
+                            vp.Z + loc.Z);
                     } else {
-                        headPos.Z += showVehHeadMode ? 0.56f : (inVeh ? 0.85f : 1.05f);
+                        headPos = g.Ped.Position;
+                        headPos.Z += showVehHeadMode ? 0.85f : (inVeh ? 0.85f : 1.05f);
                     }
                 } catch {
                     continue;
@@ -154,29 +170,65 @@ namespace PaidBodyguardsMod {
                 if (!WorldToScreen(headPos, out sx, out sy, out dist)) continue;
                 if (dist > guardHudMaxDistance) continue;
 
-                // Modo temporal de identificacion en vehiculo (3.5s al pulsar Seleccionar):
-                // coloca el nombre directamente sobre la cabeza de cada ocupante sin apilarlos.
-                if (showVehHeadMode) {
+                int hp = (g.HudHealth > 0) ? g.HudHealth : Math.Max(0, g.Contact.Health);
+                int maxHp = Math.Max(1, g.Contact.MaxHealth);
+                bool wounded = IsGuardWounded(hp, maxHp);
+
+                System.Drawing.Color headerColor = System.Drawing.Color.FromArgb(255, 110, 240, 110);
+                if (g.Downed) headerColor = System.Drawing.Color.FromArgb(255, 255, 90, 80);
+                else if (wounded) headerColor = System.Drawing.Color.FromArgb(255, 255, 220, 90);
+                if (i == selectedGuardIndex && !g.Downed) headerColor = System.Drawing.Color.FromArgb(255, 110, 225, 255);
+
+                // Modo temporal de identificacion en vehiculo (3.5s al pulsar Seleccionar) O modo "Abajo a la derecha" (solo nombre encima).
+                if (showVehHeadMode || hudGuardBottomRight) {
                     bool isSel = (i == selectedGuardIndex);
-                    float tagW = 0.18f;
+                    bool hasDiag = !showVehHeadMode && !string.IsNullOrEmpty(g.FloatingDialogue) && g.FloatingDialogueMs > 0.0;
+                    float tagW = hasDiag ? 0.30f : 0.18f;
+                    float tagH = inVeh ? 0.0130f : 0.0145f;
+                    float diagH = hasDiag ? (inVeh ? 0.0145f : 0.0180f) : 0.0f;
+                    float boxH = (showVehHeadMode && isSel ? (tagH * 2.2f) : (tagH + 0.004f)) + diagH;
+                    float tagTopY = sy - boxH;
                     float tagX = sx - (tagW * 0.5f);
-                    float tagH = 0.0135f;
-                    if (isSel) {
+                    System.Drawing.RectangleF tagBox = new System.Drawing.RectangleF(tagX, tagTopY, tagW, boxH);
+                    for (int tries = 0; tries < 5; tries++) {
+                        bool hit = false;
+                        for (int bi = 0; bi < hudDrawnBoxes.Count; bi++) {
+                            System.Drawing.RectangleF o = hudDrawnBoxes[bi];
+                            bool hOv = Math.Abs((tagBox.X + tagBox.Width * 0.5f) - (o.X + o.Width * 0.5f)) < 0.08f;
+                            bool vOv = (tagBox.Y < o.Y + o.Height) && (tagBox.Y + tagBox.Height > o.Y);
+                            if (hOv && vOv) {
+                                hit = true;
+                                tagTopY = o.Y - boxH - 0.004f;
+                                tagBox = new System.Drawing.RectangleF(tagX, tagTopY, tagW, boxH);
+                                break;
+                            }
+                        }
+                        if (!hit) break;
+                    }
+                    hudDrawnBoxes.Add(tagBox);
+
+                    float drawY = tagTopY;
+                    if (hasDiag) {
+                        e.Graphics.DrawText("\"" + g.FloatingDialogue + "\"", new System.Drawing.RectangleF(tagX, drawY, tagW, diagH + 0.004f), TextAlignment.Center | TextAlignment.Top, System.Drawing.Color.FromArgb(255, 255, 240, 120), inVeh ? guardHudFont : guardDialogueFont);
+                        drawY += diagH;
+                    }
+
+                    if (showVehHeadMode && isSel) {
                         string selTag = "> " + g.Contact.Name + " <";
-                        e.Graphics.DrawText(selTag, new System.Drawing.RectangleF(tagX, sy - (tagH * 2.1f), tagW, tagH + 0.004f), TextAlignment.Center | TextAlignment.Top, System.Drawing.Color.FromArgb(255, 110, 235, 255), guardHudFont);
-                        e.Graphics.DrawText("v", new System.Drawing.RectangleF(tagX, sy - tagH, tagW, tagH + 0.003f), TextAlignment.Center | TextAlignment.Top, System.Drawing.Color.FromArgb(255, 255, 235, 100), guardHudFont);
+                        e.Graphics.DrawText(selTag, new System.Drawing.RectangleF(tagX, drawY, tagW, tagH + 0.004f), TextAlignment.Center | TextAlignment.Top, System.Drawing.Color.FromArgb(255, 110, 235, 255), guardHudFont);
+                        e.Graphics.DrawText("v", new System.Drawing.RectangleF(tagX, drawY + tagH, tagW, tagH + 0.003f), TextAlignment.Center | TextAlignment.Top, System.Drawing.Color.FromArgb(255, 255, 235, 100), guardHudFont);
+                    } else if (hudGuardBottomRight) {
+                        string nameLabel = isSel ? ("> " + g.Contact.Name + " <") : g.Contact.Name;
+                        e.Graphics.DrawText(nameLabel, new System.Drawing.RectangleF(tagX, drawY, tagW, tagH + 0.004f), TextAlignment.Center | TextAlignment.Top, headerColor, inVeh ? guardHudVehFont : guardHudFont);
                     } else {
-                        e.Graphics.DrawText(g.Contact.Name, new System.Drawing.RectangleF(tagX, sy - tagH, tagW, tagH + 0.003f), TextAlignment.Center | TextAlignment.Top, System.Drawing.Color.FromArgb(220, 225, 225, 225), guardHudVehFont);
+                        e.Graphics.DrawText(g.Contact.Name, new System.Drawing.RectangleF(tagX, drawY, tagW, tagH + 0.003f), TextAlignment.Center | TextAlignment.Top, System.Drawing.Color.FromArgb(230, 235, 235, 235), guardHudVehFont);
                     }
                     continue;
                 }
 
-                int hp = (g.HudHealth > 0) ? g.HudHealth : Math.Max(0, g.Contact.Health);
-                int maxHp = Math.Max(1, g.Contact.MaxHealth);
                 int armor = Math.Max(0, g.HudArmor);
 
                 string ammoText = enableLimitedAmmo ? (Math.Max(0, g.Contact.Ammo).ToString() + "/" + GetMaxAmmoForWeapon(g.Contact.PrimaryWeapon).ToString()) : "inf";
-                bool wounded = IsGuardWounded(hp, maxHp);
                 string status = g.Downed ? L("CAIDO", "DOWNED") : (wounded ? L("HERIDO", "WOUNDED") : "OK");
                 if (g.IndividualHold && !g.Downed) status += "/HOLD";
                 if (g.DrivingToWaypoint) status += "/WP";
@@ -241,11 +293,6 @@ namespace PaidBodyguardsMod {
                 }
                 hudDrawnBoxes.Add(myBox);
 
-                System.Drawing.Color headerColor = System.Drawing.Color.FromArgb(255, 110, 240, 110);
-                if (g.Downed) headerColor = System.Drawing.Color.FromArgb(255, 255, 90, 80);
-                else if (wounded) headerColor = System.Drawing.Color.FromArgb(255, 255, 220, 90);
-                if (i == selectedGuardIndex && !g.Downed) headerColor = System.Drawing.Color.FromArgb(255, 110, 225, 255);
-
                 float curY = topY;
                 if (hasDialogue) {
                     e.Graphics.DrawText("\"" + g.FloatingDialogue + "\"", new System.Drawing.RectangleF(leftX, curY, boxW, dialogueLineH + 0.004f), TextAlignment.Center | TextAlignment.Top, System.Drawing.Color.FromArgb(255, 255, 240, 120), inVeh ? guardHudFont : guardDialogueFont);
@@ -259,6 +306,76 @@ namespace PaidBodyguardsMod {
                     System.Drawing.Color line3Color = System.Drawing.Color.FromArgb(255, 165, 215, 255);
                     if (enableLoyalty && g.Contact.Loyalty < loyaltyLowThreshold) line3Color = System.Drawing.Color.FromArgb(255, 255, 150, 120);
                     e.Graphics.DrawText(line3, new System.Drawing.RectangleF(leftX, curY, boxW, lineH + 0.003f), TextAlignment.Center | TextAlignment.Top, line3Color, activeFont);
+                }
+            }
+        }
+
+        private void DrawGuardHudBottomRightPanel(GTA.GraphicsEventArgs e, int guardCount) {
+            // Panel fijo abajo a la derecha (una ficha encima de otra, alineada a la derecha, sin rectangulos para cero parpadeo).
+            float panelW = 0.36f;
+            float leftX = 0.978f - panelW;
+            float lineH = 0.0138f;
+            float blockGap = 0.0085f;
+            float bottomCursorY = 0.895f;
+
+            for (int i = guardCount - 1; i >= 0; i--) {
+                if (i >= activeGuards.Count) continue;
+                GuardEntry g = activeGuards[i];
+                if (g == null || !g.HudAlive) continue;
+
+                int hp = (g.HudHealth > 0) ? g.HudHealth : Math.Max(0, g.Contact.Health);
+                int maxHp = Math.Max(1, g.Contact.MaxHealth);
+                int armor = Math.Max(0, g.HudArmor);
+
+                string ammoText = enableLimitedAmmo ? (Math.Max(0, g.Contact.Ammo).ToString() + "/" + GetMaxAmmoForWeapon(g.Contact.PrimaryWeapon).ToString()) : "inf";
+                bool wounded = IsGuardWounded(hp, maxHp);
+                string status = g.Downed ? L("CAIDO", "DOWNED") : (wounded ? L("HERIDO", "WOUNDED") : "OK");
+                if (g.IndividualHold && !g.Downed) status += "/HOLD";
+                if (g.DrivingToWaypoint) status += "/WP";
+                if (g.EscortState != EscortVehState.None) status += "/CAR";
+
+                int lv = ClampInt(g.Contact.Level, 1, maxLevel);
+                string sel = (i == selectedGuardIndex) ? "> " : "";
+                string lvTag = enableLevels ? (" Lv." + lv) : "";
+                string line1 = sel + g.Contact.Name + lvTag + " (" + g.Contact.RoleName + ") [" + status + "]";
+                string line2 = "HP " + hp + "/" + maxHp + "  " + L("CH ", "AR ") + armor + "/" + g.Contact.MaxArmor + "  " + L("Mun ", "Ammo ") + ammoText;
+                string line3 = "";
+                if (enableLevels) {
+                    line3 = "XP " + ((lv >= maxLevel) ? "MAX" : (Math.Max(0, g.Contact.XP) + "/" + GetXpForNextLevel(lv)));
+                }
+                if (enableLoyalty) {
+                    int loy = ClampInt(g.Contact.Loyalty, 0, 100);
+                    string loyTag = L("Leal ", "Loy ") + loy + "%" + (loy >= loyaltyHighThreshold ? "*" : "");
+                    line3 = (line3.Length > 0) ? (line3 + "  " + loyTag) : loyTag;
+                }
+                if (g.Contact.Kills > 0) {
+                    string killTag = L("Bajas ", "Kills ") + g.Contact.Kills;
+                    line3 = (line3.Length > 0) ? (line3 + "  " + killTag) : killTag;
+                }
+                if (g.Contact.Knockdowns > 0) {
+                    string kdTag = L("Derrib ", "KO ") + g.Contact.Knockdowns;
+                    line3 = (line3.Length > 0) ? (line3 + "  " + kdTag) : kdTag;
+                }
+                bool hasLine3 = line3.Length > 0;
+
+                float blockH = lineH * (hasLine3 ? 3 : 2);
+                float topY = bottomCursorY - blockH;
+                bottomCursorY = topY - blockGap;
+
+                System.Drawing.Color headerColor = System.Drawing.Color.FromArgb(255, 110, 240, 110);
+                if (g.Downed) headerColor = System.Drawing.Color.FromArgb(255, 255, 90, 80);
+                else if (wounded) headerColor = System.Drawing.Color.FromArgb(255, 255, 220, 90);
+                if (i == selectedGuardIndex && !g.Downed) headerColor = System.Drawing.Color.FromArgb(255, 110, 225, 255);
+
+                float curY = topY;
+                e.Graphics.DrawText(line1, new System.Drawing.RectangleF(leftX, curY, panelW, lineH + 0.003f), TextAlignment.Right | TextAlignment.Top, headerColor, guardHudFont);
+                curY += lineH;
+                e.Graphics.DrawText(line2, new System.Drawing.RectangleF(leftX, curY, panelW, lineH + 0.003f), TextAlignment.Right | TextAlignment.Top, System.Drawing.Color.White, guardHudFont);
+                curY += lineH;
+                if (hasLine3) {
+                    System.Drawing.Color line3Color = System.Drawing.Color.FromArgb(255, 165, 215, 255);
+                    if (enableLoyalty && g.Contact.Loyalty < loyaltyLowThreshold) line3Color = System.Drawing.Color.FromArgb(255, 255, 150, 120);
+                    e.Graphics.DrawText(line3, new System.Drawing.RectangleF(leftX, curY, panelW, lineH + 0.003f), TextAlignment.Right | TextAlignment.Top, line3Color, guardHudFont);
                 }
             }
         }
@@ -305,8 +422,10 @@ namespace PaidBodyguardsMod {
                 if (activeContract != null) DrawContractHud(e);
 
                 if (!menuOpen) return;
-                if (menuEntries.Count <= 0) return;
-                if (menuSelectedIndex < 0 || menuSelectedIndex >= menuEntries.Count) menuSelectedIndex = 0;
+                MenuEntry[] snap = menuEntriesSnapshot;
+                if (snap == null || snap.Length <= 0) return;
+                int selIdx = menuSelectedIndex;
+                if (selIdx < 0 || selIdx >= snap.Length) selIdx = 0;
 
                 EnsureMenuFonts();
                 e.Graphics.Scaling = FontScaling.ScreenUnits;
@@ -352,7 +471,7 @@ namespace PaidBodyguardsMod {
                 else if (menuView == "estado") title = L("PAID BODYGUARDS - RESUMEN", "PAID BODYGUARDS - SUMMARY");
                 e.Graphics.DrawText(title, new System.Drawing.RectangleF(innerX, panelY + MenuTitleY, innerW, MenuTitleH), TextAlignment.Left | TextAlignment.VerticalCenter, menuTitleFont);
 
-                string status = BuildMenuStatusLine();
+                string status = string.IsNullOrEmpty(cachedMenuStatusLine) ? "" : cachedMenuStatusLine;
                 e.Graphics.DrawText(status, new System.Drawing.RectangleF(innerX, panelY + MenuStatusY, innerW, MenuStatusH), TextAlignment.Left | TextAlignment.VerticalCenter, menuHintFont);
 
                 string help = L("Arriba/Abajo mover (1-9 salta)  |  Enter seleccionar  |  Esc/Back volver  |  F10 cerrar", "Up/Down move (1-9 jump)  |  Enter select  |  Esc/Back return  |  F10 close");
@@ -368,12 +487,12 @@ namespace PaidBodyguardsMod {
                 float listW = MenuListW;
                 float rowH = MenuRowH;
                 int maxVisible = MenuMaxVisibleRows;
-                int total = menuEntries.Count;
+                int total = snap.Length;
                 if (total < maxVisible) maxVisible = total;
 
                 int start = 0;
                 if (total > maxVisible) {
-                    start = menuSelectedIndex - (maxVisible / 2);
+                    start = selIdx - (maxVisible / 2);
                     int maxStart = total - maxVisible;
                     if (start < 0) start = 0;
                     if (start > maxStart) start = maxStart;
@@ -382,8 +501,8 @@ namespace PaidBodyguardsMod {
                 for (int i = 0; i < maxVisible; i++) {
                     int idx = start + i;
                     if (idx < 0 || idx >= total) break;
-                    MenuEntry entry = menuEntries[idx];
-                    bool selected = (idx == menuSelectedIndex);
+                    MenuEntry entry = snap[idx];
+                    bool selected = (idx == selIdx);
                     System.Drawing.RectangleF row = new System.Drawing.RectangleF(listX, listY + (i * rowH), listW, rowH);
                     string prefix = selected ? "> " : "  ";
                     string label = prefix + TruncateMenuText(entry.Label ?? "", 34);
@@ -400,12 +519,12 @@ namespace PaidBodyguardsMod {
                 float infoW = innerW - listW - MenuInfoGapX;
                 float infoH = panelH - MenuInfoBottom;
 
-                MenuEntry selectedEntry = menuEntries[menuSelectedIndex];
-                string header = (selectedEntry.Label ?? "") + "  [" + (menuSelectedIndex + 1) + "/" + total + "]";
+                MenuEntry selectedEntry = snap[selIdx];
+                string header = (selectedEntry.Label ?? "") + "  [" + (selIdx + 1) + "/" + total + "]";
                 string infoText = header + "\n\n" + (selectedEntry.Info ?? "");
                 if (selectedEntry.IsAction) infoText += L("\n\nEnter: ejecutar", "\n\nEnter: execute");
                 if (selectedEntry.RequiresConfirm) {
-                    infoText += (confirmPendingIndex == menuSelectedIndex) ? L("\n\nEnter de nuevo para CONFIRMAR (Esc cancela).", "\n\nPress Enter again to CONFIRM (Esc cancels).") : L("\n\nRequiere confirmacion.", "\n\nRequires confirmation.");
+                    infoText += (confirmPendingIndex == selIdx) ? L("\n\nEnter de nuevo para CONFIRMAR (Esc cancela).", "\n\nPress Enter again to CONFIRM (Esc cancels).") : L("\n\nRequiere confirmacion.", "\n\nRequires confirmation.");
                 }
                 e.Graphics.DrawText(infoText, new System.Drawing.RectangleF(infoX, infoY, infoW, infoH), TextAlignment.Left | TextAlignment.Top, menuInfoFont);
 

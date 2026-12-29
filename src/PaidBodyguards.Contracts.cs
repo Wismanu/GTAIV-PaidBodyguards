@@ -148,10 +148,10 @@ namespace PaidBodyguardsMod {
                 else if (zoneId == "Alderney") { minPay = 650; maxPay = 850; enemyCount = 8; }
                 else { minPay = 225; maxPay = 325; enemyCount = 5; }
             } else if (type == ContractType.ConvoyIntercept) {
-                if (zoneId == "Bohan") { minPay = 475; maxPay = 650; enemyCount = 6; }
-                else if (zoneId == "Algonquin") { minPay = 725; maxPay = 950; enemyCount = 6; }
-                else if (zoneId == "Alderney") { minPay = 900; maxPay = 1150; enemyCount = 6; }
-                else { minPay = 350; maxPay = 475; enemyCount = 5; }
+                if (zoneId == "Bohan") { minPay = 525; maxPay = 700; enemyCount = 9; }
+                else if (zoneId == "Algonquin") { minPay = 800; maxPay = 1050; enemyCount = 13; }
+                else if (zoneId == "Alderney") { minPay = 1000; maxPay = 1300; enemyCount = 16; }
+                else { minPay = 400; maxPay = 550; enemyCount = 9; }
             } else {
                 // ClearZone
                 if (zoneId == "Bohan") { minPay = 350; maxPay = 500; enemyCount = 8; }
@@ -194,11 +194,24 @@ namespace PaidBodyguardsMod {
             label = pool[idx, 1];
         }
 
-        private void PickConvoyModels(string zoneId, out string mainModel, out string mainLabel, out string escortModel) {
-            if (zoneId == "Alderney") { mainModel = "STOCKADE"; mainLabel = "Stockade"; escortModel = "HUNTLEY"; }
-            else if (zoneId == "Algonquin") { mainModel = "STOCKADE"; mainLabel = "Stockade"; escortModel = "PMP600"; }
-            else if (zoneId == "Bohan") { mainModel = "MULE"; mainLabel = "Mule"; escortModel = "CAVALCADE"; }
-            else { mainModel = "BURRITO"; mainLabel = "Burrito"; escortModel = "SULTAN"; }
+        private void PickConvoyModels(string zoneId, out string mainModel, out string mainLabel, out string[] escortModels, out int totalCars) {
+            if (zoneId == "Alderney") {
+                mainModel = "PMP600"; mainLabel = "PMP 600";
+                escortModels = new string[] { "HUNTLEY", "CAVALCADE", "SCHAFTER" };
+                totalCars = 4;
+            } else if (zoneId == "Algonquin") {
+                mainModel = "COGNOSCENTI"; mainLabel = "Cognoscenti";
+                escortModels = new string[] { "PMP600", "SCHAFTER", "ORACLE" };
+                totalCars = 4;
+            } else if (zoneId == "Bohan") {
+                mainModel = "CAVALCADE"; mainLabel = "Cavalcade";
+                escortModels = new string[] { "HUNTLEY", "ORACLE", "SULTAN" };
+                totalCars = 3;
+            } else {
+                mainModel = "SCHAFTER"; mainLabel = "Schafter";
+                escortModels = new string[] { "SULTAN", "PRIMO", "ADMIRAL" };
+                totalCars = 3;
+            }
         }
 
         private void BuildFixerContractsMenuEntries() {
@@ -260,7 +273,7 @@ namespace PaidBodyguardsMod {
                 StartRecruiterContract(capturedZone, ContractType.VehicleTheft);
             }, System.Drawing.Color.FromArgb(255, 130, 255, 230));
 
-            AddMenuEntry(L("Asalto a convoy en movimiento ($", "Moving convoy ambush ($") + cMin + "-$" + cMax + ")", L("Intercepcion en carretera (infinito).\nIntercepta un furgon/blindado con coche escolta armado circulando por " + capturedZone.Id + " y elimina a todos sus ocupantes (no hace falta destruir los coches).\nPaga base: $" + cMin + "-$" + cMax + " + " + contractXpAssault + " XP | Bono sin bajas (+" + contractTacticalBonusPct + "%).", "Road interception (endless).\nIntercept a moving cargo/armored truck with armed escort in " + capturedZone.Id + " and eliminate all occupants (no need to destroy the cars).\nBase pay: $" + cMin + "-$" + cMax + " + " + contractXpAssault + " XP | No-downed bonus (+" + contractTacticalBonusPct + "%)."), true, () => {
+            AddMenuEntry(L("Asalto a convoy en movimiento ($", "Moving convoy ambush ($") + cMin + "-$" + cMax + ")", L("Intercepcion en carretera (infinito).\nIntercepta una caravana de 3-4 coches de 4 plazas llenos de rivales circulando por " + capturedZone.Id + " y elimina a todos sus ocupantes.\nPaga base: $" + cMin + "-$" + cMax + " + " + contractXpAssault + " XP | Bono sin bajas (+" + contractTacticalBonusPct + "%).", "Road interception (endless).\nIntercept a 3-4 car convoy of 4-door vehicles packed with hostiles rolling through " + capturedZone.Id + " and eliminate all occupants.\nBase pay: $" + cMin + "-$" + cMax + " + " + contractXpAssault + " XP | No-downed bonus (+" + contractTacticalBonusPct + "%)."), true, () => {
                 CloseMenu();
                 StartRecruiterContract(capturedZone, ContractType.ConvoyIntercept);
             }, System.Drawing.Color.FromArgb(255, 255, 165, 100));
@@ -361,7 +374,16 @@ namespace PaidBodyguardsMod {
                     vip.RelationshipGroup = RelationshipGroup.Player;
                     vip.ChangeRelationship(RelationshipGroup.Player, Relationship.Companion);
                     vip.CantBeDamagedByRelationshipGroup(RelationshipGroup.Player, true);
-                    vip.Task.RunTo(playerPos, true);
+                    vip.Weapons.Select(Weapon.Unarmed);
+                    vip.WillUseCarsInCombat = false;
+                    vip.BlockPermanentEvents = true;
+                    try { GTA.Native.Function.Call("SET_CHAR_WILL_USE_COVER", vip, true); } catch { }
+                    try { GTA.Native.Function.Call("SET_CHAR_WILL_FLY_THROUGH_WINDSCREEN", vip, false); } catch { }
+                    try {
+                        if (Player.Group.MemberCount < 6 && !Player.Group.isMember(vip)) {
+                            Player.Group.AddMember(vip, true);
+                        }
+                    } catch { }
                     Blip vb = vip.AttachBlip();
                     if (vb != null) {
                         vb.Color = BlipColor.Cyan;
@@ -382,6 +404,10 @@ namespace PaidBodyguardsMod {
                         c.ObjectiveBlip = b;
                     }
                 } catch { }
+                // Si el punto elegido ya esta dentro del radio de colision y navmesh (~105m), spawnear de inmediato al aceptar el encargo.
+                if (targetPos.DistanceTo(playerPos) <= 105.0f) {
+                    SpawnContractEncounter(c);
+                }
             }
 
             activeContract = c;
@@ -410,10 +436,46 @@ namespace PaidBodyguardsMod {
 
         private Weapon PickContractEnemyWeapon(string zoneId) {
             int r = rng.Next(100);
-            if (zoneId == "Alderney") return (r < 45) ? Weapon.Rifle_M4 : ((r < 80) ? Weapon.Rifle_AK47 : Weapon.Shotgun_Baretta);
-            if (zoneId == "Algonquin") return (r < 45) ? Weapon.Rifle_AK47 : ((r < 80) ? Weapon.SMG_MP5 : Weapon.Shotgun_Basic);
-            if (zoneId == "Bohan") return (r < 50) ? Weapon.SMG_MP5 : ((r < 80) ? Weapon.SMG_Uzi : Weapon.Shotgun_Basic);
-            return (r < 55) ? Weapon.Handgun_Glock : Weapon.SMG_Uzi;
+            // Progresion fiel a las islas de GTA IV base:
+            // Broker: Glock + Micro-SMG (Uzi)
+            // Bohan: Glock + Uzi + Escopeta basica + algo de MP5
+            // Algonquin: MP5 + AK-47 + Desert Eagle + Escopeta basica
+            // Alderney: M4 + AK-47 + Escopeta de combate (Baretta) + MP5
+            if (zoneId == "Alderney") {
+                if (r < 35) return Weapon.Rifle_M4;
+                if (r < 65) return Weapon.Rifle_AK47;
+                if (r < 85) return Weapon.Shotgun_Baretta;
+                return Weapon.SMG_MP5;
+            }
+            if (zoneId == "Algonquin") {
+                if (r < 30) return Weapon.SMG_MP5;
+                if (r < 60) return Weapon.Rifle_AK47;
+                if (r < 80) return Weapon.Handgun_DesertEagle;
+                return Weapon.Shotgun_Basic;
+            }
+            if (zoneId == "Bohan") {
+                if (r < 35) return Weapon.Handgun_Glock;
+                if (r < 70) return Weapon.SMG_Uzi;
+                if (r < 90) return Weapon.Shotgun_Basic;
+                return Weapon.SMG_MP5;
+            }
+            return (r < 70) ? Weapon.Handgun_Glock : Weapon.SMG_Uzi;
+        }
+
+        private Weapon PickContractBossWeapon(string zoneId) {
+            if (zoneId == "Alderney") return Weapon.Rifle_M4;
+            if (zoneId == "Algonquin") return Weapon.Rifle_AK47;
+            if (zoneId == "Bohan") return (rng.Next(2) == 0) ? Weapon.SMG_MP5 : Weapon.Shotgun_Basic;
+            return (rng.Next(2) == 0) ? Weapon.SMG_Uzi : Weapon.Shotgun_Basic;
+        }
+
+        private Weapon PickContractDriveByWeapon(string zoneId) {
+            int r = rng.Next(100);
+            // Solo armas compatibles con disparo desde vehiculo en GTA IV (pistolas y SMGs), escaladas por isla.
+            if (zoneId == "Alderney") return (r < 70) ? Weapon.SMG_MP5 : Weapon.Handgun_DesertEagle;
+            if (zoneId == "Algonquin") return (r < 55) ? Weapon.SMG_MP5 : ((r < 85) ? Weapon.SMG_Uzi : Weapon.Handgun_DesertEagle);
+            if (zoneId == "Bohan") return (r < 75) ? Weapon.SMG_Uzi : Weapon.Handgun_Glock;
+            return (r < 60) ? Weapon.Handgun_Glock : Weapon.SMG_Uzi;
         }
 
         private Model PickContractEnemyModel(string zoneId) {
@@ -426,13 +488,58 @@ namespace PaidBodyguardsMod {
             return m.isValid ? m : new Model("M_Y_GRus_Lo_01");
         }
 
+        private void PlaceObjectOnGroundGta4(GTA.Object obj, Vector3 refPos) {
+            if (!Exists(obj)) return;
+            try {
+                float gz = World.GetGroundZ(new Vector3(refPos.X, refPos.Y, refPos.Z + 2.0f));
+                if (gz > -50.0f && Math.Abs(gz - refPos.Z) <= 4.0f) {
+                    obj.Position = new Vector3(refPos.X, refPos.Y, gz + 0.05f);
+                }
+            } catch { }
+        }
+
         private bool IsLineClearEnv(Vector3 from, Vector3 to, bool checkVehicles, bool checkObjects) {
             try {
-                return GTA.Native.Function.Call<bool>(
-                    "IS_LINE_OF_SIGHT_CLEAR",
-                    from.X, from.Y, from.Z,
-                    to.X, to.Y, to.Z,
-                    true, checkVehicles, false, checkObjects, false);
+                Vector3 delta = to - from;
+                float dist = delta.Length();
+                float refZ = Math.Min(from.Z, to.Z);
+
+                // 1) Comprobar continuidad de suelo/ausencia de edificios o muros entre 'from' y 'to' (100% GTA IV: World.GetGroundZ).
+                if (dist > 0.35f) {
+                    int steps = ClampInt((int)Math.Ceiling(dist / 1.6f), 1, 6);
+                    float prevGz = refZ - 0.8f;
+                    float startGz = World.GetGroundZ(new Vector3(from.X, from.Y, from.Z + 1.8f));
+                    if (startGz > -50.0f) prevGz = startGz;
+
+                    for (int s = 1; s <= steps; s++) {
+                        float t = (float)s / (float)steps;
+                        Vector3 pt = new Vector3(from.X + delta.X * t, from.Y + delta.Y * t, from.Z + delta.Z * t);
+                        float gz = World.GetGroundZ(new Vector3(pt.X, pt.Y, pt.Z + 1.8f));
+                        if (gz <= -50.0f) return false;
+                        // Un salto brusco de altura (> 2.2m) indica pared/tejado de edificio en medio.
+                        if (Math.Abs(gz - prevGz) > 2.2f) return false;
+                        prevGz = gz;
+                    }
+                } else {
+                    float gz = World.GetGroundZ(new Vector3(from.X, from.Y, Math.Max(from.Z, to.Z) + 1.2f));
+                    if (gz <= -50.0f) return false;
+                }
+
+                // 2) Comprobar obstaculos fisicos (vehiculos u objetos) con nativa oficial de GTA IV IS_AREA_OCCUPIED (0x5BE1238D).
+                if (checkVehicles || checkObjects) {
+                    float minX = Math.Min(from.X, to.X) - 0.35f;
+                    float maxX = Math.Max(from.X, to.X) + 0.35f;
+                    float minY = Math.Min(from.Y, to.Y) - 0.35f;
+                    float maxY = Math.Max(from.Y, to.Y) + 0.35f;
+                    float minZ = Math.Min(from.Z, to.Z) - 0.25f;
+                    float maxZ = Math.Max(from.Z, to.Z) + 0.85f;
+                    bool occupied = GTA.Native.Function.Call<bool>(
+                        "IS_AREA_OCCUPIED",
+                        minX, minY, minZ, maxX, maxY, maxZ,
+                        false, checkVehicles, false, checkObjects, false);
+                    if (occupied) return false;
+                }
+                return true;
             } catch {
                 return true;
             }
@@ -514,6 +621,21 @@ namespace PaidBodyguardsMod {
             return found;
         }
 
+        private bool TryGetAlleyGroundZ(Vector3 pos, float referenceZ, out float groundZ) {
+            groundZ = referenceZ;
+            float[] offsets = new float[] { 2.5f, 1.0f };
+            for (int i = 0; i < offsets.Length; i++) {
+                try {
+                    float gz = World.GetGroundZ(new Vector3(pos.X, pos.Y, referenceZ + offsets[i]));
+                    if (gz > -50.0f && Math.Abs(gz - referenceZ) <= 2.6f) {
+                        groundZ = gz;
+                        return true;
+                    }
+                } catch { }
+            }
+            return false;
+        }
+
         private bool TryFindSafeCampVehicleSpot(Vector3 centerPos, float minR, float maxR, float halfLen, float halfWidth, List<Vehicle> existingVehs, bool allowRoadFallback, out Vector3 outPos, out float outHeading) {
             outPos = centerPos;
             outHeading = 0.0f;
@@ -532,8 +654,8 @@ namespace PaidBodyguardsMod {
                         centerPos.Y + (float)(Math.Sin(ang) * r),
                         centerPos.Z);
                     try {
-                        float gz = World.GetGroundZ(cand);
-                        if (gz <= -50.0f || Math.Abs(gz - centerPos.Z) > 2.2f) continue;
+                        float gz;
+                        if (!TryGetAlleyGroundZ(cand, centerPos.Z, out gz)) continue;
                         cand.Z = gz + 0.15f;
                         // Asegurar que no esta detras de un edificio respecto al punto del contrato
                         if (!IsLineClearEnv(centerEye, new Vector3(cand.X, cand.Y, cand.Z + 0.9f), false, false)) continue;
@@ -575,8 +697,8 @@ namespace PaidBodyguardsMod {
                         c.TargetPos.Y + (float)(Math.Sin(pang) * prad),
                         c.TargetPos.Z);
 
-                    float pgz = World.GetGroundZ(pPos);
-                    if (pgz <= -50.0f || Math.Abs(pgz - c.TargetPos.Z) > 1.8f) continue;
+                    float pgz;
+                    if (!TryGetAlleyGroundZ(pPos, c.TargetPos.Z, out pgz) || Math.Abs(pgz - c.TargetPos.Z) > 1.8f) continue;
                     pPos.Z = pgz + 0.1f;
 
                     // No bloquear coches ni quedar demasiado cerca de otro prop ya colocado
@@ -604,7 +726,7 @@ namespace PaidBodyguardsMod {
                     if (Exists(prop)) {
                         try {
                             prop.Heading = (float)(pang * (180.0 / Math.PI));
-                            GTA.Native.Function.Call("PLACE_OBJECT_ON_GROUND_PROPERLY", prop);
+                            PlaceObjectOnGroundGta4(prop, pPos);
                         } catch { }
                         c.PropObjects.Add(prop);
                         placed++;
@@ -615,16 +737,28 @@ namespace PaidBodyguardsMod {
 
         private void SpawnContractEncounter(ActiveContract c) {
             if (c == null || c.EncounterSpawned) return;
+
+            // Solicitar colision y verificar suelo + raycast activos antes de spawnear (105m -> fuera de vista pero con colisiones listas).
+            try { GTA.Native.Function.Call("REQUEST_COLLISION_AT_POSN", c.TargetPos.X, c.TargetPos.Y, c.TargetPos.Z); } catch { }
+            float distToPlayer = 999f;
+            try { distToPlayer = Player.Character.Position.DistanceTo(c.TargetPos); } catch { }
+            float loadedGz;
+            bool hasGround = TryGetAlleyGroundZ(c.TargetPos, c.TargetPos.Z, out loadedGz);
+            bool rayReady = hasGround && IsLineClearEnv(
+                new Vector3(c.TargetPos.X, c.TargetPos.Y, loadedGz + 1.3f),
+                new Vector3(c.TargetPos.X, c.TargetPos.Y, loadedGz + 0.45f),
+                false, false);
+            if (distToPlayer > 65.0f && (!hasGround || !rayReady)) {
+                return;
+            }
+
             c.EncounterSpawned = true;
             c.HudGraceMs = 500.0;
 
             // Respetar el punto exacto guardado (ajustando solo altura del suelo real) para no mover los callejones elegidos.
-            try {
-                float gz = World.GetGroundZ(c.TargetPos);
-                if (gz > -50.0f && Math.Abs(gz - c.TargetPos.Z) <= 4.0f) {
-                    c.TargetPos = new Vector3(c.TargetPos.X, c.TargetPos.Y, gz + 0.1f);
-                }
-            } catch { }
+            if (hasGround) {
+                c.TargetPos = new Vector3(c.TargetPos.X, c.TargetPos.Y, loadedGz + 0.1f);
+            }
 
             if (c.Type == ContractType.DefendCargo) {
                 SpawnDefendCargoEncounter(c);
@@ -663,7 +797,7 @@ namespace PaidBodyguardsMod {
                 if (crateM.isValid) {
                     GTA.Object cargo = World.CreateObject(crateM, c.TargetPos);
                     if (Exists(cargo)) {
-                        GTA.Native.Function.Call("PLACE_OBJECT_ON_GROUND_PROPERLY", cargo);
+                        PlaceObjectOnGroundGta4(cargo, c.TargetPos);
                         c.PropObjects.Add(cargo);
                     }
                 }
@@ -843,8 +977,8 @@ namespace PaidBodyguardsMod {
                     center.Y + (float)(Math.Sin(ang) * radius),
                     center.Z);
                 try {
-                    float gz = World.GetGroundZ(cand);
-                    if (gz <= -50.0f || Math.Abs(gz - center.Z) > 2.4f) continue;
+                    float gz;
+                    if (!TryGetAlleyGroundZ(cand, center.Z, out gz)) continue;
                     cand.Z = gz + 0.1f;
 
                     if (cand.DistanceTo(curPos) < 1.8f) continue;
@@ -940,6 +1074,96 @@ namespace PaidBodyguardsMod {
             }
         }
 
+        private Vector3 TryPickSeparatedCampSpawnPos(ActiveContract c, Vector3 spawnAnchor, List<Vector3> usedPositions, bool isFirst) {
+            Vector3 anchorEye = new Vector3(spawnAnchor.X, spawnAnchor.Y, spawnAnchor.Z + 0.9f);
+            float[] minSeps = new float[] { 3.6f, 3.0f, 2.2f };
+            float minR = isFirst ? 0.5f : 3.0f;
+            float maxR = isFirst ? 3.2f : 11.0f;
+
+            for (int si = 0; si < minSeps.Length; si++) {
+                float minSep = minSeps[si];
+                int baseDeg = rng.Next(360);
+                for (int attempt = 0; attempt < 24; attempt++) {
+                    double ang = (baseDeg + attempt * 15.0) * (Math.PI / 180.0);
+                    float rad = minR + (float)(rng.NextDouble() * Math.Max(0.5f, maxR - minR));
+                    Vector3 cand = new Vector3(
+                        spawnAnchor.X + (float)(Math.Cos(ang) * rad),
+                        spawnAnchor.Y + (float)(Math.Sin(ang) * rad),
+                        spawnAnchor.Z);
+                    try {
+                        float gz;
+                        if (!TryGetAlleyGroundZ(cand, spawnAnchor.Z, out gz)) continue;
+                        cand.Z = gz + 0.1f;
+
+                        // Distancia minima respecto a coches del campamento
+                        if (Exists(c.TargetVehicle) && c.TargetVehicle.Position.DistanceTo(cand) < 2.8f) continue;
+                        bool nearCar = false;
+                        for (int vi = 0; vi < c.PropVehicles.Count; vi++) {
+                            if (Exists(c.PropVehicles[vi]) && c.PropVehicles[vi].Position.DistanceTo(cand) < 2.8f) { nearCar = true; break; }
+                        }
+                        if (nearCar) continue;
+
+                        // Separacion minima de 3-4m respecto a todos los demas enemigos ya spawneados
+                        bool tooClose = false;
+                        for (int ui = 0; ui < usedPositions.Count; ui++) {
+                            if (usedPositions[ui].DistanceTo(cand) < minSep) { tooClose = true; break; }
+                        }
+                        if (tooClose) continue;
+
+                        // Verificar linea despejada desde el centro + margen anti-pared (cero peds dentro de edificios)
+                        Vector3 cEye = new Vector3(cand.X, cand.Y, cand.Z + 0.9f);
+                        if (!IsLineClearEnv(anchorEye, cEye, false, false)) continue;
+                        if (!IsLineClearEnv(new Vector3(cand.X, cand.Y, cand.Z + 1.5f), new Vector3(cand.X, cand.Y, cand.Z + 0.35f), false, false)) continue;
+                        if (!IsLineClearEnv(cEye, new Vector3(cand.X + 0.6f, cand.Y, cEye.Z), false, false)) continue;
+                        if (!IsLineClearEnv(cEye, new Vector3(cand.X - 0.6f, cand.Y, cEye.Z), false, false)) continue;
+                        if (!IsLineClearEnv(cEye, new Vector3(cand.X, cand.Y + 0.6f, cEye.Z), false, false)) continue;
+                        if (!IsLineClearEnv(cEye, new Vector3(cand.X, cand.Y - 0.6f, cEye.Z), false, false)) continue;
+
+                        return cand;
+                    } catch { }
+                }
+            }
+
+            // 4to pase: puntos caminables de acera/patio cercanos con linea despejada desde el centro
+            for (int pi = 0; pi < 10; pi++) {
+                try {
+                    Vector3 probe = spawnAnchor.Around(3.5f + (float)(rng.NextDouble() * 7.5));
+                    Vector3 pav = World.GetNextPositionOnPavement(probe);
+                    if (pav == Vector3.Zero || pav.DistanceTo(spawnAnchor) > 12.0f || Math.Abs(pav.Z - spawnAnchor.Z) > 2.4f) continue;
+                    bool tooClose = false;
+                    for (int ui = 0; ui < usedPositions.Count; ui++) {
+                        if (usedPositions[ui].DistanceTo(pav) < 2.2f) { tooClose = true; break; }
+                    }
+                    if (tooClose) continue;
+                    if (IsLineClearEnv(anchorEye, new Vector3(pav.X, pav.Y, pav.Z + 0.9f), false, false)) {
+                        return new Vector3(pav.X, pav.Y, pav.Z + 0.1f);
+                    }
+                } catch { }
+            }
+
+            // 5to pase: abanico corto despejado (evitar apilar 2 peds en la misma coordenada exacta)
+            for (int fi = 0; fi < 16; fi++) {
+                double ang = (fi * 22.5 + rng.Next(20)) * (Math.PI / 180.0);
+                float rad = 1.6f + (fi % 3) * 0.55f;
+                Vector3 cand = new Vector3(
+                    spawnAnchor.X + (float)(Math.Cos(ang) * rad),
+                    spawnAnchor.Y + (float)(Math.Sin(ang) * rad),
+                    spawnAnchor.Z);
+                float gz;
+                if (!TryGetAlleyGroundZ(cand, spawnAnchor.Z, out gz)) gz = spawnAnchor.Z;
+                cand.Z = gz + 0.1f;
+                bool tooClose = false;
+                for (int ui = 0; ui < usedPositions.Count; ui++) {
+                    if (usedPositions[ui].DistanceTo(cand) < 1.35f) { tooClose = true; break; }
+                }
+                if (tooClose) continue;
+                if (IsLineClearEnv(anchorEye, new Vector3(cand.X, cand.Y, cand.Z + 0.9f), false, false)) {
+                    return cand;
+                }
+            }
+            return spawnAnchor;
+        }
+
         private void SpawnGangCampEnemies(ActiveContract c, int enemyCount) {
             try {
                 GTA.Native.Function.Call("REQUEST_ANIMS", "amb@smoking_spliff");
@@ -948,35 +1172,21 @@ namespace PaidBodyguardsMod {
             } catch { }
 
             Vector3 spawnAnchor = FindSafePedSpawnAnchor(c);
-            Vector3 anchorEye = new Vector3(spawnAnchor.X, spawnAnchor.Y, spawnAnchor.Z + 0.9f);
+            List<Vector3> usedSpawnPositions = new List<Vector3>();
             c.EnemiesAlerted = false;
             c.InitialEnemyCount = 0;
 
             for (int i = 0; i < enemyCount; i++) {
                 try {
-                    // Todos nacen en el punto seguro verificado (o micro-offset <= 0.85m con linea despejada) para evitar aparecer en edificios.
-                    Vector3 ePos = spawnAnchor;
-                    if (i > 0) {
-                        double ang = i * (Math.PI * 2.0 / Math.Max(1, enemyCount));
-                        Vector3 micro = new Vector3(
-                            spawnAnchor.X + (float)(Math.Cos(ang) * 0.75),
-                            spawnAnchor.Y + (float)(Math.Sin(ang) * 0.75),
-                            spawnAnchor.Z);
-                        try {
-                            float gz = World.GetGroundZ(micro);
-                            if (gz > -50.0f && Math.Abs(gz - spawnAnchor.Z) <= 0.8f) {
-                                micro.Z = gz + 0.1f;
-                                if (IsLineClearEnv(anchorEye, new Vector3(micro.X, micro.Y, micro.Z + 0.9f), true, true)) {
-                                    ePos = micro;
-                                }
-                            }
-                        } catch { }
-                    }
+                    Vector3 ePos = TryPickSeparatedCampSpawnPos(c, spawnAnchor, usedSpawnPositions, i == 0);
+                    usedSpawnPositions.Add(ePos);
 
                     bool isBoss = (c.Type == ContractType.ClearZone && i == 0);
                     Ped enemy = World.CreatePed(PickContractEnemyModel(c.ZoneId), ePos, RelationshipGroup.Criminal);
                     if (!Exists(enemy)) continue;
                     enemy.isRequiredForMission = true;
+                    enemy.FreezePosition = false;
+                    enemy.BlockPermanentEvents = false;
                     enemy.RelationshipGroup = RelationshipGroup.Criminal;
                     enemy.ChangeRelationship(RelationshipGroup.Player, Relationship.Neutral);
                     enemy.Accuracy = isBoss ? 70 : ((c.ZoneId == "Alderney") ? 65 : ((c.ZoneId == "Algonquin") ? 55 : 42));
@@ -989,7 +1199,15 @@ namespace PaidBodyguardsMod {
                         enemy.Armor = 45;
                     }
 
-                    Weapon ew = isBoss ? Weapon.Rifle_AK47 : PickContractEnemyWeapon(c.ZoneId);
+                    // Orientacion natural variada (mirando hacia el centro o hacia otro companero, nunca todos a 0 grados)
+                    try {
+                        Vector3 lookAt = (i > 0 && usedSpawnPositions.Count > 1 && (i % 2 == 0)) ? usedSpawnPositions[i - 1] : c.TargetPos;
+                        Vector3 dir = lookAt - ePos;
+                        if (dir.Length() > 0.35f) enemy.Heading = ComputeHeadingFromDelta(dir.X, dir.Y);
+                        else enemy.Heading = (float)(rng.Next(360));
+                    } catch { }
+
+                    Weapon ew = isBoss ? PickContractBossWeapon(c.ZoneId) : PickContractEnemyWeapon(c.ZoneId);
                     GiveWeaponWithAmmo(enemy, ew, false, 200);
                     try { enemy.Weapons.Select(Weapon.Unarmed); } catch { }
 
@@ -997,19 +1215,10 @@ namespace PaidBodyguardsMod {
                     c.EnemyWeapons.Add(ew);
                     c.InitialEnemyCount++;
 
-                    // Nada mas nacer, dispersarlos caminando sobre el navmesh real dentro de un radio limitado (2-8.5m).
-                    Vector3 walkDest;
-                    if (i > 0 && TryPickContractCampPatrolPoint(c, enemy, 2.2f, 8.5f, out walkDest)) {
-                        c.EnemyCampWalking.Add(true);
-                        c.EnemyCampWalkTarget.Add(walkDest);
-                        c.EnemyCampTimerMs.Add(8500.0);
-                        try { enemy.Task.GoTo(walkDest); } catch { }
-                    } else {
-                        c.EnemyCampWalking.Add(false);
-                        c.EnemyCampWalkTarget.Add(c.TargetPos);
-                        c.EnemyCampTimerMs.Add(3000.0 + rng.Next(4000));
-                        PlayContractEnemyIdleAnim(enemy, c.TargetPos, i % 4);
-                    }
+                    // Diferir 0.5-1.0s el inicio de animaciones/patrulla para dar tiempo a que REQUEST_ANIMS cargue en memoria.
+                    c.EnemyCampWalking.Add(false);
+                    c.EnemyCampWalkTarget.Add(c.TargetPos);
+                    c.EnemyCampTimerMs.Add(500.0 + ((i % 3) * 250.0));
 
                     try {
                         Blip eb = enemy.AttachBlip();
@@ -1124,7 +1333,7 @@ namespace PaidBodyguardsMod {
                     p.WillDoDrivebys = true;
                     p.Accuracy = (c.ZoneId == "Alderney" || c.ZoneId == "Algonquin") ? 60 : 48;
                     if (c.ZoneId == "Alderney" || c.ZoneId == "Algonquin") p.Armor = 45;
-                    Weapon ew = (isPursuit || i == 0) ? Weapon.SMG_Uzi : PickContractEnemyWeapon(c.ZoneId);
+                    Weapon ew = (isPursuit || i == 0) ? PickContractDriveByWeapon(c.ZoneId) : PickContractEnemyWeapon(c.ZoneId);
                     GiveWeaponWithAmmo(p, ew, true, 220);
                     p.WarpIntoVehicle(car, allSeats[i]);
                     try { GTA.Native.Function.Call("SET_CHAR_CANT_BE_DRAGGED_OUT", p, true); } catch { }
@@ -1168,8 +1377,8 @@ namespace PaidBodyguardsMod {
                 car.EngineRunning = true;
                 drv.BlockPermanentEvents = true;
                 drv.WillDoDrivebys = true;
+                try { GTA.Native.Function.Call("SET_CHAR_WILL_DO_DRIVEBYS", drv, true); } catch { }
                 drv.Task.DriveTo(car, Player.Character, speed, false, false);
-                try { GTA.Native.Function.Call("SET_DRIVE_TASK_DRIVING_STYLE", drv, 2); } catch { }
                 try { GTA.Native.Function.Call("SET_DRIVE_TASK_CRUISE_SPEED", drv, speed); } catch { }
             } catch { }
         }
@@ -1179,27 +1388,30 @@ namespace PaidBodyguardsMod {
             try {
                 pass.BlockPermanentEvents = true;
                 pass.WillDoDrivebys = true;
+                pass.RelationshipGroup = RelationshipGroup.Criminal;
                 pass.ChangeRelationship(RelationshipGroup.Player, Relationship.Hate);
-                GTA.Native.Function.Call("TASK_DRIVE_BY", pass, Player.Character, 0, 0.0f, 0.0f, 0.0f, 70.0f, 85, true, 1);
+                try { GTA.Native.Function.Call("SET_CHAR_WILL_DO_DRIVEBYS", pass, true); } catch { }
+                pass.Task.FightAgainst(Player.Character);
             } catch { }
         }
 
         private void DismountPursuitVehicle(Vehicle car) {
             if (!Exists(car)) return;
-            VehicleSeat[] seats = new VehicleSeat[] { VehicleSeat.Driver, VehicleSeat.RightFront, VehicleSeat.LeftRear, VehicleSeat.RightRear };
-            for (int i = 0; i < seats.Length; i++) {
+            int maxPass = GetMaxPassengerSeats(car);
+            for (int seatIdx = -1; seatIdx < maxPass; seatIdx++) {
                 try {
-                    Ped occ = car.GetPedOnSeat(seats[i]);
-                    if (!Exists(occ) || occ.isDead) continue;
+                    Ped occ = (seatIdx < 0) ? car.GetPedOnSeat(VehicleSeat.Driver) : car.GetPedOnSeat((VehicleSeat)seatIdx);
+                    if (occ == null || !Exists(occ) || occ.isDead) continue;
                     occ.BlockPermanentEvents = false;
                     try { GTA.Native.Function.Call("SET_CHAR_CANT_BE_DRAGGED_OUT", occ, false); } catch { }
+                    occ.RelationshipGroup = RelationshipGroup.Criminal;
                     occ.ChangeRelationship(RelationshipGroup.Player, Relationship.Hate);
-                    if (i == 0 && car.Speed < 12.0f) {
+                    if (seatIdx < 0 && car.Speed < 12.0f) {
                         try { GTA.Native.Function.Call("SET_CAR_FORWARD_SPEED", car, 0.0f); } catch { }
                     }
                     occ.Task.LeaveVehicle();
                     GTA.Native.Function.Call("SET_CHAR_WILL_USE_COVER", occ, true);
-                    occ.Task.FightAgainstHatedTargets(70.0f);
+                    occ.Task.FightAgainst(Player.Character);
                 } catch { }
             }
         }
@@ -1289,11 +1501,11 @@ namespace PaidBodyguardsMod {
                 } catch { }
 
                 if (dist <= 65.0f && (((int)(c.ElapsedMs / 500.0)) % 4 == 0)) {
-                    VehicleSeat[] passSeats = new VehicleSeat[] { VehicleSeat.RightFront, VehicleSeat.LeftRear, VehicleSeat.RightRear };
-                    for (int ps = 0; ps < passSeats.Length; ps++) {
+                    int maxPass = GetMaxPassengerSeats(car);
+                    for (int ps = 0; ps < maxPass; ps++) {
                         try {
-                            Ped pp = car.GetPedOnSeat(passSeats[ps]);
-                            if (Exists(pp) && !pp.isDead) IssuePursuitPassengerDriveBy(pp);
+                            Ped pp = car.GetPedOnSeat((VehicleSeat)ps);
+                            if (pp != null && Exists(pp) && !pp.isDead) IssuePursuitPassengerDriveBy(pp);
                         } catch { }
                     }
                 }
@@ -1313,7 +1525,7 @@ namespace PaidBodyguardsMod {
                 if (boxM.isValid) {
                     GTA.Object loot = World.CreateObject(boxM, lPos);
                     if (Exists(loot)) {
-                        GTA.Native.Function.Call("PLACE_OBJECT_ON_GROUND_PROPERLY", loot);
+                        PlaceObjectOnGroundGta4(loot, lPos);
                         c.LootObject = loot;
                         lPos = loot.Position;
                     }
@@ -1387,6 +1599,63 @@ namespace PaidBodyguardsMod {
             return alive;
         }
 
+        private void PopulateConvoyCarOccupants(ActiveContract c, Vehicle car, Vehicle prevVeh, Vector3 spawnArea, int seatsToFill, bool isLeaderCar) {
+            if (c == null || !Exists(car)) return;
+            int maxPass = GetMaxPassengerSeats(car);
+            int maxTotal = Math.Min(seatsToFill, 1 + maxPass);
+            for (int si = 0; si < maxTotal; si++) {
+                VehicleSeat seat = (si == 0) ? VehicleSeat.Driver : (VehicleSeat)(si - 1);
+                if (!car.isSeatFree(seat)) continue;
+                Ped p = World.CreatePed(PickContractEnemyModel(c.ZoneId), spawnArea.Around(2.0f), RelationshipGroup.Criminal);
+                if (!Exists(p)) continue;
+                p.isRequiredForMission = true;
+                p.BlockPermanentEvents = true;
+                p.RelationshipGroup = RelationshipGroup.Criminal;
+                p.ChangeRelationship(RelationshipGroup.Player, Relationship.Neutral);
+                p.WillDoDrivebys = true;
+                p.Accuracy = (c.ZoneId == "Alderney") ? 65 : ((c.ZoneId == "Algonquin") ? 58 : ((c.ZoneId == "Bohan") ? 50 : 44));
+                if (c.ZoneId == "Alderney") p.Armor = 65;
+                else if (c.ZoneId == "Algonquin") p.Armor = 50;
+                else if (c.ZoneId == "Bohan") p.Armor = 25;
+
+                // Armas compatibles con drive-by y acordes a la progresion de la isla
+                Weapon ew = PickContractDriveByWeapon(c.ZoneId);
+                GiveWeaponWithAmmo(p, ew, true, 220);
+                p.WarpIntoVehicle(car, seat);
+                try { GTA.Native.Function.Call("SET_CHAR_CANT_BE_DRAGGED_OUT", p, true); } catch { }
+                if (si == 0) {
+                    if (isLeaderCar) {
+                        try { p.Task.CruiseWithVehicle(car, 11.5f, true); } catch { }
+                    } else if (Exists(prevVeh)) {
+                        try {
+                            Vector3 followPt = prevVeh.GetOffsetPosition(new Vector3(0.0f, -9.0f, 0.0f));
+                            GTA.Native.Function.Call(
+                                "TASK_CAR_MISSION_COORS_TARGET",
+                                p, car, followPt.X, followPt.Y, followPt.Z,
+                                4, 16.0f, 2, 3, 8);
+                        } catch {
+                            try { p.Task.CruiseWithVehicle(car, 11.5f, true); } catch { }
+                        }
+                    }
+                }
+                c.Enemies.Add(p);
+                c.EnemyWeapons.Add(ew);
+                c.EnemyAssignedVehicles.Add(car);
+                c.EnemyAssignedSeats.Add(seat);
+                try {
+                    Blip eb = p.AttachBlip();
+                    if (eb != null) {
+                        eb.Color = (isLeaderCar && si == 0) ? BlipColor.Orange : BlipColor.Red;
+                        eb.Scale = 0.65f;
+                        SafeSetBlipName(eb, isLeaderCar ? L("Lider convoy", "Convoy lead") : L("Escolta", "Escort"));
+                        c.EnemyBlips.Add(eb);
+                    } else {
+                        c.EnemyBlips.Add(null);
+                    }
+                } catch { c.EnemyBlips.Add(null); }
+            }
+        }
+
         private bool SpawnConvoyEncounter(ActiveContract c, Vector3 playerPos) {
             if (c == null) return false;
             Vector3 roadPos;
@@ -1397,15 +1666,15 @@ namespace PaidBodyguardsMod {
                 }
             }
 
-            string mainModelName, mainLabel, escortModelName;
-            PickConvoyModels(c.ZoneId, out mainModelName, out mainLabel, out escortModelName);
-            c.TargetVehicleLabel = mainLabel;
+            string mainModelName, mainLabel;
+            string[] escortModelNames;
+            int totalCars;
+            PickConvoyModels(c.ZoneId, out mainModelName, out mainLabel, out escortModelNames, out totalCars);
+            c.TargetVehicleLabel = mainLabel + " (" + totalCars + L(" coches)", " cars)");
 
             try {
                 Model mainM = new Model(mainModelName);
-                if (!mainM.isValid) mainM = new Model("BURRITO");
-                Model escM = new Model(escortModelName);
-                if (!escM.isValid) escM = new Model("SULTAN");
+                if (!mainM.isValid) mainM = new Model("SCHAFTER");
 
                 Vehicle mainCar = World.CreateVehicle(mainM, new Vector3(roadPos.X, roadPos.Y, roadPos.Z + 0.3f));
                 if (!Exists(mainCar)) return false;
@@ -1419,98 +1688,37 @@ namespace PaidBodyguardsMod {
                 c.TargetPos = mainCar.Position;
                 c.CachedVehicleHealthPct = 100;
 
-                // Coche escolta ~11m detras del vehiculo principal
-                Vector3 escortPos = mainCar.GetOffsetPosition(new Vector3(0.0f, -11.5f, 0.2f));
-                try {
-                    Vector3 est = World.GetNextPositionOnStreet(escortPos);
-                    if (est != Vector3.Zero && est.DistanceTo(escortPos) < 12.0f) escortPos = est;
-                } catch { }
-                Vehicle escCar = World.CreateVehicle(escM, new Vector3(escortPos.X, escortPos.Y, escortPos.Z + 0.3f));
-                if (Exists(escCar)) {
+                int seatsPerCar = (c.ZoneId == "Alderney" || c.ZoneId == "Algonquin") ? 4 : 3;
+                PopulateConvoyCarOccupants(c, mainCar, null, roadPos, seatsPerCar, true);
+
+                // Spawnear los coches escolta (2 o 3 coches de 4 plazas) en fila india detras del lider
+                Vehicle prevCar = mainCar;
+                for (int ci = 0; ci < (totalCars - 1); ci++) {
+                    string emName = escortModelNames[ci % escortModelNames.Length];
+                    Model escM = new Model(emName);
+                    if (!escM.isValid) escM = new Model("SULTAN");
+
+                    Vector3 escortPos = prevCar.GetOffsetPosition(new Vector3(0.0f, -10.5f, 0.2f));
+                    try {
+                        Vector3 est = World.GetNextPositionOnStreet(escortPos);
+                        if (est != Vector3.Zero && est.DistanceTo(escortPos) < 10.0f) escortPos = est;
+                    } catch { }
+
+                    Vehicle escCar = World.CreateVehicle(escM, new Vector3(escortPos.X, escortPos.Y, escortPos.Z + 0.3f));
+                    if (!Exists(escCar)) continue;
                     escCar.isRequiredForMission = true;
                     escCar.EngineRunning = true;
                     escCar.Heading = roadHeading;
+                    escCar.DoorLock = DoorLock.None;
                     escCar.CanBeDamaged = false;
                     GTA.Native.Function.Call("SET_CAR_ON_GROUND_PROPERLY", escCar);
-                    c.EscortVehicle = escCar;
-                }
 
-                // Ocupantes del vehiculo principal: conductor + copiloto armado (blindados contra bajarse lejos de Niko)
-                VehicleSeat[] mainSeats = new VehicleSeat[] { VehicleSeat.Driver, VehicleSeat.RightFront };
-                for (int i = 0; i < mainSeats.Length; i++) {
-                    if (!mainCar.isSeatFree(mainSeats[i])) continue;
-                    Ped p = World.CreatePed(PickContractEnemyModel(c.ZoneId), roadPos.Around(2.0f), RelationshipGroup.Criminal);
-                    if (!Exists(p)) continue;
-                    p.isRequiredForMission = true;
-                    p.BlockPermanentEvents = true;
-                    p.RelationshipGroup = RelationshipGroup.Criminal;
-                    p.ChangeRelationship(RelationshipGroup.Player, Relationship.Neutral);
-                    p.WillDoDrivebys = true;
-                    p.Accuracy = (c.ZoneId == "Alderney" || c.ZoneId == "Algonquin") ? 60 : 46;
-                    if (c.ZoneId == "Alderney" || c.ZoneId == "Algonquin") p.Armor = 55;
-                    Weapon ew = (i == 0) ? Weapon.SMG_Uzi : PickContractEnemyWeapon(c.ZoneId);
-                    GiveWeaponWithAmmo(p, ew, true, 200);
-                    p.WarpIntoVehicle(mainCar, mainSeats[i]);
-                    try { GTA.Native.Function.Call("SET_CHAR_CANT_BE_DRAGGED_OUT", p, true); } catch { }
-                    if (i == 0) {
-                        try { p.Task.CruiseWithVehicle(mainCar, 11.5f, true); } catch { }
-                    }
-                    c.Enemies.Add(p);
-                    c.EnemyWeapons.Add(ew);
-                    c.EnemyAssignedVehicles.Add(mainCar);
-                    c.EnemyAssignedSeats.Add(mainSeats[i]);
-                    try {
-                        Blip eb = p.AttachBlip();
-                        if (eb != null) { eb.Color = BlipColor.Red; eb.Scale = 0.65f; SafeSetBlipName(eb, L("Objetivo", "Target")); c.EnemyBlips.Add(eb); }
-                        else c.EnemyBlips.Add(null);
-                    } catch { c.EnemyBlips.Add(null); }
-                }
+                    if (ci == 0) c.EscortVehicle = escCar;
+                    c.ConvoyEscortVehicles.Add(escCar);
+                    c.PropVehicles.Add(escCar);
 
-                // Ocupantes del coche escolta (4 puertas): conductor + 2 o 3 tiradores segun la isla
-                if (Exists(escCar)) {
-                    bool heavyCrew = (c.ZoneId == "Bohan" || c.ZoneId == "Algonquin" || c.ZoneId == "Alderney");
-                    VehicleSeat[] escSeats = (escCar.PassengerSeats >= 3)
-                        ? (heavyCrew
-                            ? new VehicleSeat[] { VehicleSeat.Driver, VehicleSeat.RightFront, VehicleSeat.LeftRear, VehicleSeat.RightRear }
-                            : new VehicleSeat[] { VehicleSeat.Driver, VehicleSeat.RightFront, VehicleSeat.LeftRear })
-                        : new VehicleSeat[] { VehicleSeat.Driver, VehicleSeat.RightFront };
-                    for (int i = 0; i < escSeats.Length; i++) {
-                        if (!escCar.isSeatFree(escSeats[i])) continue;
-                        Ped p = World.CreatePed(PickContractEnemyModel(c.ZoneId), escortPos.Around(2.0f), RelationshipGroup.Criminal);
-                        if (!Exists(p)) continue;
-                        p.isRequiredForMission = true;
-                        p.BlockPermanentEvents = true;
-                        p.RelationshipGroup = RelationshipGroup.Criminal;
-                        p.ChangeRelationship(RelationshipGroup.Player, Relationship.Neutral);
-                        p.WillDoDrivebys = true;
-                        p.Accuracy = (c.ZoneId == "Alderney" || c.ZoneId == "Algonquin") ? 65 : 52;
-                        if (c.ZoneId == "Alderney" || c.ZoneId == "Algonquin") p.Armor = 65;
-                        else if (c.ZoneId == "Bohan") p.Armor = 30;
-                        Weapon ew = Weapon.SMG_Uzi;
-                        GiveWeaponWithAmmo(p, ew, true, 240);
-                        p.WarpIntoVehicle(escCar, escSeats[i]);
-                        try { GTA.Native.Function.Call("SET_CHAR_CANT_BE_DRAGGED_OUT", p, true); } catch { }
-                        if (i == 0) {
-                            try {
-                                Vector3 followPt = mainCar.GetOffsetPosition(new Vector3(0.0f, -6.0f, 0.0f));
-                                GTA.Native.Function.Call(
-                                    "TASK_CAR_MISSION_COORS_TARGET_NOT_AGAINST_TRAFFIC",
-                                    p, escCar, followPt.X, followPt.Y, followPt.Z,
-                                    4, 15.0f, 2, 5, 10);
-                            } catch {
-                                try { p.Task.CruiseWithVehicle(escCar, 12.0f, true); } catch { }
-                            }
-                        }
-                        c.Enemies.Add(p);
-                        c.EnemyWeapons.Add(ew);
-                        c.EnemyAssignedVehicles.Add(escCar);
-                        c.EnemyAssignedSeats.Add(escSeats[i]);
-                        try {
-                            Blip eb = p.AttachBlip();
-                            if (eb != null) { eb.Color = BlipColor.Red; eb.Scale = 0.65f; SafeSetBlipName(eb, L("Escolta", "Escort")); c.EnemyBlips.Add(eb); }
-                            else c.EnemyBlips.Add(null);
-                        } catch { c.EnemyBlips.Add(null); }
-                    }
+                    PopulateConvoyCarOccupants(c, escCar, prevCar, escortPos, seatsPerCar, false);
+                    prevCar = escCar;
                 }
 
                 try {
@@ -1586,7 +1794,7 @@ namespace PaidBodyguardsMod {
                 return;
             }
 
-            if (!c.EncounterSpawned && dist <= 70.0f) {
+            if (!c.EncounterSpawned && dist <= 105.0f) {
                 SpawnContractEncounter(c);
             }
             if (!c.EncounterSpawned) return;
@@ -1605,35 +1813,62 @@ namespace PaidBodyguardsMod {
         }
 
         private void KeepConvoyEscortInFormation(ActiveContract c, Vector3 cvPos, float cvSpeed, float dConvoy, bool mainAlive, Ped mainDrv) {
-            if (c.EnemiesAlerted || !Exists(c.EscortVehicle) || !c.EscortVehicle.isAlive || !mainAlive || !Exists(mainDrv) || mainDrv.isDead) return;
-            try {
-                c.EscortVehicle.EngineRunning = true;
-                Ped escDrv = c.EscortVehicle.GetPedOnSeat(VehicleSeat.Driver);
-                if (!Exists(escDrv) || escDrv.isDead) return;
+            if (c.EnemiesAlerted || !mainAlive || !Exists(mainDrv) || mainDrv.isDead) return;
+            Vehicle prevCar = c.TargetVehicle;
+            bool refreshTick = (((int)(c.ElapsedMs / 500.0)) % 2 == 0);
 
-                float gap = c.EscortVehicle.Position.DistanceTo(cvPos);
-                if (gap > 65.0f && dConvoy > 60.0f) {
-                    Vector3 rePos = c.TargetVehicle.GetOffsetPosition(new Vector3(0.0f, -13.0f, 0.3f));
-                    Vector3 st = World.GetNextPositionOnStreet(rePos);
-                    if (st != Vector3.Zero && st.DistanceTo(rePos) < 12.0f) rePos = st;
-                    c.EscortVehicle.Position = new Vector3(rePos.X, rePos.Y, rePos.Z + 0.3f);
-                    c.EscortVehicle.Heading = c.TargetVehicle.Heading;
-                    GTA.Native.Function.Call("SET_CAR_ON_GROUND_PROPERLY", c.EscortVehicle);
-                    gap = c.EscortVehicle.Position.DistanceTo(cvPos);
-                }
+            for (int ci = 0; ci < c.ConvoyEscortVehicles.Count; ci++) {
+                Vehicle escCar = c.ConvoyEscortVehicles[ci];
+                if (!Exists(escCar) || !escCar.isAlive) continue;
+                if (!Exists(prevCar) || !prevCar.isAlive) prevCar = c.TargetVehicle;
+                if (!Exists(prevCar)) break;
 
-                float escSpeed = (gap > 28.0f) ? 21.0f : ((gap > 15.0f) ? 16.5f : Math.Max(9.0f, cvSpeed + 1.5f));
-                Vector3 followPt = c.TargetVehicle.GetOffsetPosition(new Vector3(0.0f, -6.5f, 0.0f));
-                bool refreshTick = (((int)(c.ElapsedMs / 500.0)) % 3 == 0);
-                if (refreshTick || c.EscortVehicle.Speed < 2.0f) {
-                    GTA.Native.Function.Call(
-                        "TASK_CAR_MISSION_COORS_TARGET_NOT_AGAINST_TRAFFIC",
-                        escDrv, c.EscortVehicle, followPt.X, followPt.Y, followPt.Z,
-                        4, escSpeed, 2, 4, 10);
-                } else {
-                    GTA.Native.Function.Call("SET_DRIVE_TASK_CRUISE_SPEED", escDrv, escSpeed);
-                }
-            } catch { }
+                try {
+                    escCar.EngineRunning = true;
+                    Ped escDrv = escCar.GetPedOnSeat(VehicleSeat.Driver);
+                    if (!Exists(escDrv) || escDrv.isDead) continue;
+
+                    Vector3 prevPos = prevCar.Position;
+                    float prevSpd = prevCar.Speed;
+                    float gap = escCar.Position.DistanceTo(prevPos);
+                    if (gap > 55.0f && dConvoy > 60.0f) {
+                        Vector3 rePos = prevCar.GetOffsetPosition(new Vector3(0.0f, -10.5f, 0.3f));
+                        Vector3 st = World.GetNextPositionOnStreet(rePos);
+                        if (st != Vector3.Zero && st.DistanceTo(rePos) < 12.0f) rePos = st;
+                        escCar.Position = new Vector3(rePos.X, rePos.Y, rePos.Z + 0.3f);
+                        escCar.Heading = prevCar.Heading;
+                        GTA.Native.Function.Call("SET_CAR_ON_GROUND_PROPERLY", escCar);
+                        try { GTA.Native.Function.Call("SET_CAR_FORWARD_SPEED", escCar, ClampFloat(prevSpd, 8.0f, 16.0f)); } catch { }
+                        gap = escCar.Position.DistanceTo(prevPos);
+                    }
+
+                    Vector3 followPt = prevCar.GetOffsetPosition(new Vector3(0.0f, -9.0f, 0.0f));
+                    if (gap <= 10.5f && prevSpd < 1.8f) {
+                        GTA.Native.Function.Call("SET_DRIVE_TASK_CRUISE_SPEED", escDrv, 0.0f);
+                        GTA.Native.Function.Call("TASK_CAR_TEMP_ACTION", escDrv, escCar, 1, 500);
+                        prevCar = escCar;
+                        continue;
+                    }
+
+                    float escSpeed;
+                    if (gap > 26.0f) escSpeed = 26.0f;
+                    else if (gap > 14.0f) escSpeed = ClampFloat(Math.Max(cvSpeed, prevSpd) + 6.5f, 16.5f, 24.0f);
+                    else if (gap < 9.5f) escSpeed = Math.Max(3.0f, prevSpd - 2.0f);
+                    else escSpeed = ClampFloat(Math.Max(cvSpeed, prevSpd) + 1.5f, 9.5f, 18.0f);
+
+                    if (refreshTick || (escCar.Speed < 2.0f && gap > 12.0f)) {
+                        // TASK_CAR_MISSION_COORS_TARGET (sin _NOT_AGAINST_TRAFFIC) con drivingStyle=2:
+                        // los escoltas ignoran semaforos para mantenerse pegados uno detras de otro sin cortar el convoy.
+                        GTA.Native.Function.Call(
+                            "TASK_CAR_MISSION_COORS_TARGET",
+                            escDrv, escCar, followPt.X, followPt.Y, followPt.Z,
+                            4, escSpeed, 2, 3, 8);
+                    } else {
+                        GTA.Native.Function.Call("SET_DRIVE_TASK_CRUISE_SPEED", escDrv, escSpeed);
+                    }
+                    prevCar = escCar;
+                } catch { }
+            }
         }
 
         private void KeepConvoyOccupantsSeatedWhileFar(ActiveContract c, bool mainAlive) {
@@ -1650,8 +1885,12 @@ namespace PaidBodyguardsMod {
                             if (aSeat == VehicleSeat.Driver) {
                                 if (av == c.TargetVehicle) ep.Task.CruiseWithVehicle(av, 11.5f, true);
                                 else if (mainAlive) {
-                                    Vector3 fp = c.TargetVehicle.GetOffsetPosition(new Vector3(0.0f, -6.5f, 0.0f));
-                                    GTA.Native.Function.Call("TASK_CAR_MISSION_COORS_TARGET_NOT_AGAINST_TRAFFIC", ep, av, fp.X, fp.Y, fp.Z, 4, 16.0f, 2, 4, 10);
+                                    int idx = c.ConvoyEscortVehicles.IndexOf(av);
+                                    Vehicle leader = (idx > 0 && Exists(c.ConvoyEscortVehicles[idx - 1])) ? c.ConvoyEscortVehicles[idx - 1] : c.TargetVehicle;
+                                    if (Exists(leader)) {
+                                        Vector3 fp = leader.GetOffsetPosition(new Vector3(0.0f, -9.0f, 0.0f));
+                                        GTA.Native.Function.Call("TASK_CAR_MISSION_COORS_TARGET", ep, av, fp.X, fp.Y, fp.Z, 4, 16.5f, 2, 3, 8);
+                                    }
                                 }
                             }
                         }
@@ -1682,39 +1921,45 @@ namespace PaidBodyguardsMod {
             c.ConvoyReinforceTimerMs = 9500.0;
 
             try { if (Exists(c.TargetVehicle)) c.TargetVehicle.CanBeDamaged = true; } catch { }
-            try { if (Exists(c.EscortVehicle)) c.EscortVehicle.CanBeDamaged = true; } catch { }
+            for (int ci = 0; ci < c.ConvoyEscortVehicles.Count; ci++) {
+                try { if (Exists(c.ConvoyEscortVehicles[ci])) c.ConvoyEscortVehicles[ci].CanBeDamaged = true; } catch { }
+            }
 
-            // 1) El camion/furgoneta principal acelera para HUIR y su copiloto dispara drive-by.
+            // 1) El coche lider principal acelera para HUIR y todos sus pasajeros disparan drive-by.
             if (mainAlive && Exists(mainDrv) && !mainDrv.isDead) {
                 try {
                     mainDrv.BlockPermanentEvents = true;
                     mainDrv.ChangeRelationship(RelationshipGroup.Player, Relationship.Hate);
                     mainDrv.Task.CruiseWithVehicle(c.TargetVehicle, 24.0f, false);
-                    try { GTA.Native.Function.Call("SET_DRIVE_TASK_DRIVING_STYLE", mainDrv, 2); } catch { }
                     try { GTA.Native.Function.Call("SET_DRIVE_TASK_CRUISE_SPEED", mainDrv, 24.0f); } catch { }
                 } catch { }
                 try {
-                    Ped mainPass = c.TargetVehicle.GetPedOnSeat(VehicleSeat.RightFront);
-                    if (Exists(mainPass) && !mainPass.isDead) {
-                        IssuePursuitPassengerDriveBy(mainPass);
+                    int mainMaxPass = GetMaxPassengerSeats(c.TargetVehicle);
+                    for (int k = 0; k < mainMaxPass; k++) {
+                        Ped mainPass = c.TargetVehicle.GetPedOnSeat((VehicleSeat)k);
+                        if (mainPass != null && Exists(mainPass) && !mainPass.isDead) {
+                            IssuePursuitPassengerDriveBy(mainPass);
+                        }
                     }
                 } catch { }
             }
 
-            // 2) El coche escolta rompe formacion y pasa a PERSEGUIR Y ATACAR a Niko!
-            if (Exists(c.EscortVehicle) && c.EscortVehicle.isAlive) {
+            // 2) TODOS los coches escolta del convoy rompen formacion y pasan a PERSEGUIR Y ATACAR a Niko!
+            for (int ci = 0; ci < c.ConvoyEscortVehicles.Count; ci++) {
+                Vehicle escCar = c.ConvoyEscortVehicles[ci];
+                if (!Exists(escCar) || !escCar.isAlive) continue;
                 try {
-                    Ped escDrv = c.EscortVehicle.GetPedOnSeat(VehicleSeat.Driver);
-                    if (Exists(escDrv) && !escDrv.isDead) {
-                        IssuePursuitDriverTask(escDrv, c.EscortVehicle, 26.5f);
+                    Ped escDrv = escCar.GetPedOnSeat(VehicleSeat.Driver);
+                    if (escDrv != null && Exists(escDrv) && !escDrv.isDead) {
+                        IssuePursuitDriverTask(escDrv, escCar, 26.5f);
                     }
-                    VehicleSeat[] ps = new VehicleSeat[] { VehicleSeat.RightFront, VehicleSeat.LeftRear, VehicleSeat.RightRear };
-                    for (int k = 0; k < ps.Length; k++) {
-                        Ped pp = c.EscortVehicle.GetPedOnSeat(ps[k]);
-                        if (Exists(pp) && !pp.isDead) IssuePursuitPassengerDriveBy(pp);
+                    int escMaxPass = GetMaxPassengerSeats(escCar);
+                    for (int k = 0; k < escMaxPass; k++) {
+                        Ped pp = escCar.GetPedOnSeat((VehicleSeat)k);
+                        if (pp != null && Exists(pp) && !pp.isDead) IssuePursuitPassengerDriveBy(pp);
                     }
-                    if (!c.PursuitVehicles.Contains(c.EscortVehicle)) {
-                        c.PursuitVehicles.Add(c.EscortVehicle);
+                    if (!c.PursuitVehicles.Contains(escCar)) {
+                        c.PursuitVehicles.Add(escCar);
                         c.PursuitStuckMs.Add(0.0);
                     }
                 } catch { }
@@ -1743,8 +1988,11 @@ namespace PaidBodyguardsMod {
                         mainDrv.Task.CruiseWithVehicle(c.TargetVehicle, fleeSpd, false);
                     }
                     if (dConvoy <= 55.0f && (((int)(c.ElapsedMs / 500.0)) % 4 == 0)) {
-                        Ped mp = c.TargetVehicle.GetPedOnSeat(VehicleSeat.RightFront);
-                        if (Exists(mp) && !mp.isDead) IssuePursuitPassengerDriveBy(mp);
+                        int mainMaxPass = GetMaxPassengerSeats(c.TargetVehicle);
+                        for (int k = 0; k < mainMaxPass; k++) {
+                            Ped mp = c.TargetVehicle.GetPedOnSeat((VehicleSeat)k);
+                            if (mp != null && Exists(mp) && !mp.isDead) IssuePursuitPassengerDriveBy(mp);
+                        }
                     }
                 } catch { }
             }
@@ -1805,7 +2053,9 @@ namespace PaidBodyguardsMod {
             // Activar dano en los coches solo cuando Niko este cerca (<= 55m) para evitar que choques de trafico los rompan lejos.
             bool enableDmg = (dConvoy <= 55.0f) || c.ConvoyStopped;
             try { if (Exists(c.TargetVehicle)) c.TargetVehicle.CanBeDamaged = enableDmg; } catch { }
-            try { if (Exists(c.EscortVehicle)) c.EscortVehicle.CanBeDamaged = enableDmg; } catch { }
+            for (int ci = 0; ci < c.ConvoyEscortVehicles.Count; ci++) {
+                try { if (Exists(c.ConvoyEscortVehicles[ci])) c.ConvoyEscortVehicles[ci].CanBeDamaged = enableDmg; } catch { }
+            }
 
             if (!c.ConvoyStopped) {
                 Ped mainDrv = null;
@@ -1828,18 +2078,115 @@ namespace PaidBodyguardsMod {
                     UpdateConvoyFleeingAndReinforcements(c, playerPos, dConvoy, cvSpeed, cvHp, aliveCv, mainAlive, mainDrv);
                 }
             } else if (Exists(c.TargetVehicle)) {
-                VehicleSeat[] ms = new VehicleSeat[] { VehicleSeat.Driver, VehicleSeat.RightFront };
-                for (int k = 0; k < ms.Length; k++) {
+                int mainMaxPass = GetMaxPassengerSeats(c.TargetVehicle);
+                for (int seatIdx = -1; seatIdx < mainMaxPass; seatIdx++) {
                     try {
-                        Ped mp = c.TargetVehicle.GetPedOnSeat(ms[k]);
-                        if (Exists(mp) && !mp.isDead) {
+                        Ped mp = (seatIdx < 0) ? c.TargetVehicle.GetPedOnSeat(VehicleSeat.Driver) : c.TargetVehicle.GetPedOnSeat((VehicleSeat)seatIdx);
+                        if (mp != null && Exists(mp) && !mp.isDead) {
                             mp.BlockPermanentEvents = false;
                             mp.Task.LeaveVehicle();
-                            mp.Task.FightAgainstHatedTargets(70.0f);
+                            mp.Task.FightAgainst(Player.Character);
                         }
                     } catch { }
                 }
             }
+        }
+
+        private bool YieldOneGuardSeatForVip(Vehicle pVeh) {
+            if (!Exists(pVeh) || activeGuards.Count == 0) return false;
+            // Buscar un guardia dentro del coche de Niko (preferir asientos traseros primero) para ceder el sitio al VIP.
+            GuardEntry candidate = null;
+            for (int i = activeGuards.Count - 1; i >= 0; i--) {
+                GuardEntry g = activeGuards[i];
+                if (!IsGuardAvailable(g)) continue;
+                try {
+                    if (g.Ped.isInVehicle(pVeh) && !IsPedDriver(g.Ped, pVeh)) {
+                        candidate = g;
+                        break;
+                    }
+                } catch { }
+            }
+            if (candidate == null) return false;
+            EjectGuardForStoryNpc(candidate, pVeh, 8000.0);
+            ShowMessage(candidate.Contact.Name + L(" cede el asiento al VIP y escoltara en otro coche.", " yields their seat to the VIP and will escort in another car."), 2800);
+            return true;
+        }
+
+        private bool DetectVipShootoutThreat(ActiveContract c, Vector3 playerPos, out Vector3 threatPos) {
+            threatPos = playerPos;
+            // 1) Enemigos vivos del contrato cerca
+            for (int i = 0; i < c.Enemies.Count; i++) {
+                Ped e = c.Enemies[i];
+                if (!Exists(e) || e.isDead) continue;
+                try {
+                    float d = e.Position.DistanceTo(playerPos);
+                    if (d <= 58.0f) {
+                        threatPos = e.Position;
+                        return true;
+                    }
+                } catch { }
+            }
+            // 2) Tiroteo activo de Niko o del escuadron
+            bool playerFiring = false;
+            try { playerFiring = Player.Character.isShooting; } catch { }
+            if (playerFiring || lastGuardsInCombat) {
+                try {
+                    Ped[] near = World.GetPeds(playerPos, 45.0f, 12);
+                    if (near != null) {
+                        for (int i = 0; i < near.Length; i++) {
+                            Ped np = near[i];
+                            if (!Exists(np) || np.isDead || IsSamePed(np, Player.Character) || IsSamePed(np, c.VipPed) || IsActiveGuardPed(np)) continue;
+                            if (np.isShooting || np.isInCombat) {
+                                threatPos = np.Position;
+                                return true;
+                            }
+                        }
+                    }
+                } catch { }
+                threatPos = playerPos.Around(18.0f);
+                return true;
+            }
+            return false;
+        }
+
+        private Vector3 FindVipSafeCoverSpot(Vector3 vipPos, Vector3 playerPos, Vector3 threatPos) {
+            Vector3 away = vipPos - threatPos;
+            away.Z = 0.0f;
+            float len = away.Length();
+            if (len < 0.5f) {
+                away = new Vector3(1.0f, 0.0f, 0.0f);
+            } else {
+                away = new Vector3(away.X / len, away.Y / len, 0.0f);
+            }
+
+            Vector3 best = vipPos;
+            float baseAng = (float)Math.Atan2(away.Y, away.X);
+            float[] angleOffsets = new float[] { 0.0f, 0.55f, -0.55f, 1.1f, -1.1f };
+            float[] dists = new float[] { 5.5f, 8.5f, 3.8f };
+            Vector3 vipEye = new Vector3(vipPos.X, vipPos.Y, vipPos.Z + 0.9f);
+            Vector3 threatEye = new Vector3(threatPos.X, threatPos.Y, threatPos.Z + 1.0f);
+
+            for (int di = 0; di < dists.Length; di++) {
+                for (int ai = 0; ai < angleOffsets.Length; ai++) {
+                    double a = baseAng + angleOffsets[ai];
+                    Vector3 cand = new Vector3(
+                        vipPos.X + (float)(Math.Cos(a) * dists[di]),
+                        vipPos.Y + (float)(Math.Sin(a) * dists[di]),
+                        vipPos.Z);
+                    if (cand.DistanceTo(playerPos) > 16.0f) continue;
+                    float gz;
+                    if (!TryGetAlleyGroundZ(cand, vipPos.Z, out gz)) continue;
+                    cand.Z = gz + 0.1f;
+                    Vector3 cEye = new Vector3(cand.X, cand.Y, cand.Z + 0.9f);
+                    if (!IsLineClearEnv(vipEye, cEye, false, false)) continue;
+                    // Preferir un punto donde haya pared/coche bloqueando la linea de tiro desde la amenaza
+                    if (!IsLineClearEnv(threatEye, cEye, true, true)) {
+                        return cand;
+                    }
+                    if (best == vipPos) best = cand;
+                }
+            }
+            return best;
         }
 
         private void UpdateVipEscortContract(ActiveContract c, Vector3 playerPos, float dist) {
@@ -1847,6 +2194,14 @@ namespace PaidBodyguardsMod {
                 CancelActiveContract(L("El VIP ha muerto! Escolta fallida.", "The VIP died! Escort failed."));
                 return;
             }
+
+            // Mantener al VIP desarmado y en modo pasivo
+            try {
+                if (c.VipPed.Weapons.CurrentType != Weapon.Unarmed) {
+                    c.VipPed.Weapons.Select(Weapon.Unarmed);
+                }
+            } catch { }
+
             bool playerInCar = false;
             Vehicle pVeh = null;
             try {
@@ -1855,7 +2210,70 @@ namespace PaidBodyguardsMod {
             } catch { }
 
             bool vipInPlayerCar = false;
-            try { vipInPlayerCar = playerInCar && pVeh != null && c.VipPed.isInVehicle(pVeh); } catch { }
+            float vipDistToPlayer = 999f;
+            try {
+                vipInPlayerCar = playerInCar && pVeh != null && c.VipPed.isInVehicle(pVeh);
+                vipDistToPlayer = c.VipPed.Position.DistanceTo(playerPos);
+            } catch { }
+
+            // Asegurar que el VIP se mantiene como 4to miembro en Player.Group cuando no esta buscando cobertura a pie
+            if (!c.VipSeekingCover) {
+                try {
+                    if (Player.Group.MemberCount < 6 && !Player.Group.isMember(c.VipPed)) {
+                        Player.Group.AddMember(c.VipPed, true);
+                    }
+                } catch { }
+            }
+
+            // Gestionar prioridad de asiento al subir al coche de Niko (si esta lleno de guardias, 1 guardia cede su sitio)
+            if (playerInCar && pVeh != null && !vipInPlayerCar && vipDistToPlayer <= 24.0f) {
+                c.VipSeekingCover = false;
+                try {
+                    int maxPass = GetMaxPassengerSeats(pVeh);
+                    VehicleSeat freeSeat = VehicleSeat.None;
+                    for (int s = 0; s < maxPass; s++) {
+                        Ped occ = pVeh.GetPedOnSeat((VehicleSeat)s);
+                        if (occ == null || !Exists(occ)) { freeSeat = (VehicleSeat)s; break; }
+                    }
+                    if (freeSeat == VehicleSeat.None && maxPass > 0) {
+                        YieldOneGuardSeatForVip(pVeh);
+                    } else if (freeSeat != VehicleSeat.None) {
+                        c.VipPed.Task.EnterVehicle(pVeh, freeSeat);
+                    }
+                } catch { }
+            }
+
+            // Comportamiento pasivo en tiroteos: si esta a pie y hay disparos, corre a cubrirse detras de pared/coche sin pelear (nativas 100% GTA IV).
+            Vector3 threatPos;
+            bool isShootout = DetectVipShootoutThreat(c, playerPos, out threatPos);
+            if (!vipInPlayerCar && !playerInCar && isShootout) {
+                c.VipCoverTimerMs -= 500.0;
+                if (!c.VipSeekingCover || c.VipCoverTimerMs <= 0.0) {
+                    c.VipSeekingCover = true;
+                    c.VipCoverTimerMs = 3500.0;
+                    try {
+                        if (Player.Group.isMember(c.VipPed)) Player.Group.RemoveMember(c.VipPed);
+                        c.VipPed.BlockPermanentEvents = true;
+                        c.VipPed.DuckWhenAimedAtByGroupMember = true;
+                        GTA.Native.Function.Call("SET_CHAR_WILL_USE_COVER", c.VipPed, true);
+                        Vector3 coverPos = FindVipSafeCoverSpot(c.VipPed.Position, playerPos, threatPos);
+                        if (coverPos.DistanceTo(c.VipPed.Position) > 2.2f) {
+                            c.VipPed.Task.RunTo(coverPos, true);
+                        } else {
+                            c.VipPed.Task.StandStill(3800);
+                        }
+                    } catch { }
+                }
+            } else if (c.VipSeekingCover) {
+                c.VipSeekingCover = false;
+                c.VipCoverTimerMs = 0.0;
+                try {
+                    c.VipPed.Task.ClearAll();
+                    if (Player.Group.MemberCount < 6 && !Player.Group.isMember(c.VipPed)) {
+                        Player.Group.AddMember(c.VipPed, true);
+                    }
+                } catch { }
+            }
 
             if (!c.VipBoarded) {
                 if (vipInPlayerCar) {
@@ -1871,15 +2289,7 @@ namespace PaidBodyguardsMod {
                     } catch { }
                     c.PursuitCooldownMs = 6000.0;
                     ShowMessage(L("VIP a bordo! Llevalo a " + c.LocationLabel + "!", "VIP on board! Drive to " + c.LocationLabel + "!"), 3800);
-                } else if (playerInCar && pVeh != null && c.VipPed.Position.DistanceTo(playerPos) <= 22.0f) {
-                    try {
-                        int maxPass = GetMaxPassengerSeats(pVeh);
-                        for (int s = 0; s < maxPass; s++) {
-                            Ped occ = pVeh.GetPedOnSeat((VehicleSeat)s);
-                            if (occ == null || !Exists(occ)) { c.VipPed.Task.EnterVehicle(pVeh, (VehicleSeat)s); break; }
-                        }
-                    } catch { }
-                } else if (!playerInCar && c.VipPed.Position.DistanceTo(playerPos) > 5.0f) {
+                } else if (!playerInCar && !c.VipSeekingCover && vipDistToPlayer > 7.5f) {
                     try { c.VipPed.Task.RunTo(playerPos, true); } catch { }
                 }
                 return;
@@ -1898,6 +2308,7 @@ namespace PaidBodyguardsMod {
             if ((dist <= 18.0f || (flatDistVip <= 16.0f && Math.Abs(playerPos.Z - c.TargetPos.Z) <= 6.5f))
                 && c.VipPed.Position.DistanceTo(c.TargetPos) <= 24.0f) {
                 try {
+                    if (Player.Group.isMember(c.VipPed)) Player.Group.RemoveMember(c.VipPed);
                     if (c.VipPed.isInVehicle()) c.VipPed.Task.LeaveVehicle();
                     c.VipPed.SayAmbientSpeech("GENERIC_THANKS");
                 } catch { }
@@ -1937,22 +2348,49 @@ namespace PaidBodyguardsMod {
         }
 
         private void UpdateVehicleTheftContract(ActiveContract c, Vector3 playerPos, float dist) {
-            if (!Exists(c.TargetVehicle) || !c.TargetVehicle.isAlive || !c.TargetVehicle.isDriveable || c.TargetVehicle.Health <= 0) {
+            bool fatalDestroyed = false;
+            if (!Exists(c.TargetVehicle)) {
+                fatalDestroyed = true;
+            } else {
+                try {
+                    bool inWater = false;
+                    try { inWater = GTA.Native.Function.Call<bool>("IS_CAR_IN_WATER", c.TargetVehicle); } catch { }
+                    if (!c.TargetVehicle.isAlive || c.TargetVehicle.isOnFire || inWater) {
+                        fatalDestroyed = true;
+                    }
+                } catch { fatalDestroyed = true; }
+            }
+            if (fatalDestroyed) {
                 CancelActiveContract(L("El " + c.TargetVehicleLabel + " fue destruido! Encargo fallido.", "The " + c.TargetVehicleLabel + " was destroyed! Job failed."));
                 return;
             }
 
-            int vHp = 1000;
+            float engHp = 1000.0f;
+            bool driveable = true;
             Vector3 vPos = c.TargetPos;
             float vSpeed = 0.0f;
             bool playerInTarget = false;
             try {
-                vHp = c.TargetVehicle.Health;
+                engHp = c.TargetVehicle.EngineHealth;
+                driveable = c.TargetVehicle.isDriveable;
                 vPos = c.TargetVehicle.Position;
                 vSpeed = c.TargetVehicle.Speed;
                 playerInTarget = Player.Character.isInVehicle(c.TargetVehicle);
             } catch { }
-            c.CachedVehicleHealthPct = ClampInt(vHp / 10, 0, 100);
+
+            // No fallar la mision por golpes de carroceria ni humo: solo si el motor murio por completo y el coche ya no anda (>= 3.5s).
+            if (engHp <= 0.0f && !driveable && vSpeed < 0.8f) {
+                c.TheftEngineDeadMs += 500.0;
+                if (c.TheftEngineDeadMs >= 3500.0) {
+                    CancelActiveContract(L("El " + c.TargetVehicleLabel + " quedo inservible y no anda! Encargo fallido.", "The " + c.TargetVehicleLabel + " is completely wrecked! Job failed."));
+                    return;
+                }
+            } else {
+                c.TheftEngineDeadMs = 0.0;
+            }
+
+            float dmgRatio = GetVehicleDamageRatio(c.TargetVehicle);
+            c.CachedVehicleHealthPct = ClampInt((int)Math.Round((1.0f - dmgRatio) * 100.0f), 0, 100);
             c.CachedAliveEnemies = CountAliveContractEnemies(c);
 
             if (!c.EnemiesAlerted && c.Enemies.Count > 0) {
@@ -1965,6 +2403,8 @@ namespace PaidBodyguardsMod {
                     }
                 }
                 if (triggerAlert) AlertContractEnemies(c);
+            } else if (c.EnemiesAlerted) {
+                EnsureAlertedEnemiesEngaged(c, playerPos);
             }
 
             if (!c.VehicleStolen) {
@@ -2055,6 +2495,8 @@ namespace PaidBodyguardsMod {
                     }
                 }
                 if (triggerAlert) AlertContractEnemies(c);
+            } else if (c.EnemiesAlerted) {
+                EnsureAlertedEnemiesEngaged(c, playerPos);
             }
 
             int alive = CountAliveContractEnemies(c);
@@ -2096,6 +2538,31 @@ namespace PaidBodyguardsMod {
             }
         }
 
+        private void EnsureAlertedEnemiesEngaged(ActiveContract c, Vector3 playerPos) {
+            if (c == null || !c.EnemiesAlerted || c.Enemies.Count == 0) return;
+            if ((((int)(c.ElapsedMs / 500.0)) % 5) != 0) return;
+
+            for (int i = 0; i < c.Enemies.Count; i++) {
+                Ped enemy = c.Enemies[i];
+                if (!Exists(enemy) || enemy.isDead || enemy.isInVehicle()) continue;
+                if (c.BossFleeing && c.BossPed != null && IsSamePed(enemy, c.BossPed)) continue;
+                try {
+                    if (enemy.Position.DistanceTo(playerPos) > 70.0f) continue;
+                    if (!enemy.isInCombat && !enemy.isShooting && enemy.Velocity.Length() < 0.25f) {
+                        enemy.FreezePosition = false;
+                        enemy.BlockPermanentEvents = false;
+                        enemy.RelationshipGroup = RelationshipGroup.Criminal;
+                        enemy.ChangeRelationship(RelationshipGroup.Player, Relationship.Hate);
+                        if (i < c.EnemyWeapons.Count && IsEquippableWeapon(c.EnemyWeapons[i]) && enemy.Weapons.CurrentType != c.EnemyWeapons[i]) {
+                            enemy.Weapons.Select(c.EnemyWeapons[i]);
+                        }
+                        GTA.Native.Function.Call("SET_CHAR_WILL_USE_COVER", enemy, true);
+                        enemy.Task.FightAgainst(Player.Character);
+                    }
+                } catch { }
+            }
+        }
+
         private void AlertContractEnemies(ActiveContract c) {
             if (c == null || c.EnemiesAlerted) return;
             c.EnemiesAlerted = true;
@@ -2103,14 +2570,16 @@ namespace PaidBodyguardsMod {
                 Ped enemy = c.Enemies[i];
                 if (!Exists(enemy) || enemy.isDead) continue;
                 try {
+                    enemy.FreezePosition = false;
+                    enemy.BlockPermanentEvents = false;
                     enemy.Task.ClearAll();
+                    enemy.RelationshipGroup = RelationshipGroup.Criminal;
                     enemy.ChangeRelationship(RelationshipGroup.Player, Relationship.Hate);
                     if (i < c.EnemyWeapons.Count && IsEquippableWeapon(c.EnemyWeapons[i])) {
                         enemy.Weapons.Select(c.EnemyWeapons[i]);
                     }
-                    enemy.SetDefensiveArea(c.TargetPos, 14.0f);
                     GTA.Native.Function.Call("SET_CHAR_WILL_USE_COVER", enemy, true);
-                    enemy.Task.FightAgainstHatedTargets(60.0f);
+                    enemy.Task.FightAgainst(Player.Character);
                 } catch { }
             }
             ShowMessage(L("Los rivales te vieron! A cubierto!", "Hostiles spotted you! Take cover!"), 3200);
@@ -2221,28 +2690,25 @@ namespace PaidBodyguardsMod {
             string typeLabel = GetContractTypeTitle(c.Type);
             ContractType completedType = c.Type;
 
-            // 1) Ajuste por estado del vehiculo en Robo de Vehiculo
+            // 1) Ajuste proporcional continuo por estado real del vehiculo en Robo de Vehiculo (entre mas danado, menos paga)
             int conditionReward = baseReward;
             string condTag = "";
             if (c.Type == ContractType.VehicleTheft) {
                 int pct = ClampInt(c.CachedVehicleHealthPct, 0, 100);
-                if (pct >= 85) {
+                if (pct >= 90) {
                     conditionReward = baseReward;
                     condTag = L(" | Estado " + pct + "%", " | Cond " + pct + "%");
-                } else if (pct >= 50) {
-                    int scalePct = 75 + ((pct - 50) * 20 / 34);
-                    conditionReward = Math.Max(50, (baseReward * scalePct) / 100);
-                    condTag = L(" | Estado " + pct + "% (" + scalePct + "% paga)", " | Cond " + pct + "% (" + scalePct + "% pay)");
                 } else {
-                    conditionReward = Math.Max(50, baseReward / 2);
-                    condTag = L(" | Muy danado " + pct + "% (50% paga)", " | Damaged " + pct + "% (50% pay)");
+                    int scalePct = ClampInt(15 + (pct * 85) / 90, 15, 98);
+                    conditionReward = Math.Max(25, (baseReward * scalePct) / 100);
+                    condTag = L(" | Estado " + pct + "% (" + scalePct + "% paga)", " | Cond " + pct + "% (" + scalePct + "% pay)");
                 }
             }
 
             // 2) Bono tactico
             int tacticalPct = 0;
             string bonusTag = "";
-            if (c.BonusType == ContractBonusType.PristineVehicle && c.Type == ContractType.VehicleTheft && c.CachedVehicleHealthPct >= 85) {
+            if (c.BonusType == ContractBonusType.PristineVehicle && c.Type == ContractType.VehicleTheft && c.CachedVehicleHealthPct >= 90) {
                 tacticalPct = 25;
                 bonusTag = L(" | Bono Impecable +25%", " | Pristine Bonus +25%");
             } else if (c.BonusType == ContractBonusType.NoGuardDowned && !c.GuardDownedDuringContract && activeGuards.Count > 0) {
@@ -2366,6 +2832,7 @@ namespace PaidBodyguardsMod {
             }
             c.PursuitVehicles.Clear();
             c.PursuitStuckMs.Clear();
+            c.ConvoyEscortVehicles.Clear();
             c.PropVehicles.Clear();
             for (int i = 0; i < c.PropObjects.Count; i++) {
                 try {
@@ -2383,6 +2850,8 @@ namespace PaidBodyguardsMod {
             c.LootObject = null;
             try {
                 if (Exists(c.VipPed)) {
+                    try { if (Player.Group.isMember(c.VipPed)) Player.Group.RemoveMember(c.VipPed); } catch { }
+                    c.VipPed.BlockPermanentEvents = false;
                     c.VipPed.isRequiredForMission = false;
                     c.VipPed.Task.WanderAround();
                     c.VipPed.NoLongerNeeded();

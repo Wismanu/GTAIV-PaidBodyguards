@@ -401,32 +401,112 @@ namespace PaidBodyguardsMod {
             return false;
         }
 
+        private bool TryFindRoadNodeStrictlyBehindVehicle(Vehicle playerVeh, float minBehindDist, float maxBehindDist, bool checkVehicles, out Vector3 nodePos, out float nodeHeading) {
+            nodePos = Vector3.Zero;
+            nodeHeading = 0.0f;
+            if (!Exists(playerVeh)) return false;
+
+            Vector3 playerPos = Vector3.Zero;
+            float playerHeading = 0.0f;
+            try {
+                playerPos = playerVeh.Position;
+                playerHeading = playerVeh.Heading;
+            } catch { return false; }
+
+            // Vector adelante real en GTA IV (heading 0 -> +Y, heading 90 -> -X).
+            double rad = playerHeading * (Math.PI / 180.0);
+            float fwdX = -(float)Math.Sin(rad);
+            float fwdY = (float)Math.Cos(rad);
+
+            float[] backDists = new float[] { -36.0f, -46.0f, -56.0f, -68.0f };
+            float[] sideOffsets = new float[] { 0.0f, -7.5f, 7.5f, -14.0f, 14.0f };
+
+            Vector3 bestPos = Vector3.Zero;
+            float bestHeading = playerHeading;
+            float bestScore = -9999.0f;
+
+            for (int di = 0; di < backDists.Length; di++) {
+                for (int si = 0; si < sideOffsets.Length; si++) {
+                    Vector3 probe;
+                    try {
+                        probe = playerVeh.GetOffsetPosition(new Vector3(sideOffsets[si], backDists[di], 0.0f));
+                    } catch { continue; }
+
+                    Vector3 candidate = Vector3.Zero;
+                    float laneH = playerHeading;
+                    bool hasLaneH = false;
+                    try {
+                        GTA.Native.Pointer px = typeof(float);
+                        GTA.Native.Pointer py = typeof(float);
+                        GTA.Native.Pointer pz = typeof(float);
+                        GTA.Native.Pointer ph = typeof(float);
+                        bool ok = GTA.Native.Function.Call<bool>(
+                            "GET_CLOSEST_CAR_NODE_WITH_HEADING",
+                            probe.X, probe.Y, probe.Z, px, py, pz, ph);
+                        if (ok) {
+                            candidate = new Vector3((float)px, (float)py, (float)pz);
+                            laneH = (float)ph;
+                            hasLaneH = true;
+                        }
+                    } catch { }
+
+                    if (candidate == Vector3.Zero) continue;
+
+                    float d = candidate.DistanceTo(playerPos);
+                    if (d < minBehindDist || d > maxBehindDist) continue;
+                    if (Math.Abs(candidate.Z - playerPos.Z) > 5.5f) continue;
+
+                    // Filtro matematico estricto: exigir producto escalar negativo (100% DETRAS del coche de Niko, nunca delante ni al costado).
+                    float toCandX = candidate.X - playerPos.X;
+                    float toCandY = candidate.Y - playerPos.Y;
+                    float len2d = (float)Math.Sqrt(toCandX * toCandX + toCandY * toCandY);
+                    if (len2d < 1.0f) continue;
+                    float dotFwd = (toCandX * fwdX + toCandY * fwdY) / len2d;
+                    if (dotFwd > -0.35f) continue;
+
+                    if (!IsOpenStreetForVehicle(candidate, checkVehicles)) continue;
+
+                    float hToPlayer = ComputeHeadingFromDelta(playerPos.X - candidate.X, playerPos.Y - candidate.Y);
+                    if (hToPlayer < 0.0f) hToPlayer += 360.0f;
+                    float alignedH = hToPlayer;
+                    if (hasLaneH) {
+                        float err = AbsAngleDelta(laneH, hToPlayer);
+                        alignedH = (err > 95.0f) ? ((laneH + 180.0f) % 360.0f) : laneH;
+                    }
+
+                    // Priorizar los nodos mas alineados justo detras (-dotFwd cercano a 1) y a distancia ideal ~44m.
+                    float score = (-dotFwd * 100.0f) - Math.Abs(d - 44.0f);
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestPos = candidate;
+                        bestHeading = alignedH;
+                    }
+                }
+            }
+
+            if (bestPos != Vector3.Zero) {
+                nodePos = bestPos;
+                nodeHeading = bestHeading;
+                return true;
+            }
+            return false;
+        }
+
         private bool TryRepositionEscortCarBehindPlayer(GuardEntry driverGuard, Vehicle playerVeh) {
             if (driverGuard == null || !Exists(driverGuard.Ped) || !Exists(driverGuard.EscortVehicle)) return false;
             if (playerVeh == null || !Exists(playerVeh)) return false;
             try {
                 if (!driverGuard.Ped.isInVehicle(driverGuard.EscortVehicle)) return false;
-                Vector3 playerPos = playerVeh.Position;
-                Vector3 behindProbe = playerVeh.GetOffsetPosition(new Vector3(0.0f, -42.0f, 0.0f));
                 Vector3 nodePos;
                 float nodeHeading;
-                if (!TryFindOpenRoadNode(behindProbe, 0.5f, 30.0f, true, out nodePos, out nodeHeading)) {
-                    if (!TryFindOpenRoadNode(playerPos, 30.0f, 65.0f, true, out nodePos, out nodeHeading)) {
-                        return false;
-                    }
+                if (!TryFindRoadNodeStrictlyBehindVehicle(playerVeh, 24.0f, 78.0f, true, out nodePos, out nodeHeading)) {
+                    return false;
                 }
-                if (nodePos.DistanceTo(playerPos) < 26.0f) return false;
-
-                // Alinear el morro del coche escolta mirando hacia la posicion del jugador
-                float dx = playerPos.X - nodePos.X;
-                float dy = playerPos.Y - nodePos.Y;
-                float headingToPlayer = (float)(Math.Atan2(-dx, dy) * (180.0 / Math.PI));
-                if (headingToPlayer < 0.0f) headingToPlayer += 360.0f;
 
                 driverGuard.EscortVehicle.Position = new Vector3(nodePos.X, nodePos.Y, nodePos.Z + 0.35f);
-                driverGuard.EscortVehicle.Heading = headingToPlayer;
+                driverGuard.EscortVehicle.Heading = nodeHeading;
                 try {
-                    float matchSpd = Math.Min(Math.Max(playerVeh.Speed, 12.0f), 22.0f);
+                    float matchSpd = ClampFloat(Math.Max(playerVeh.Speed, 16.0f), 16.0f, 30.0f);
                     GTA.Native.Function.Call("SET_CAR_FORWARD_SPEED", driverGuard.EscortVehicle, matchSpd);
                 } catch { }
                 driverGuard.EscortStuckMs = 0.0;
@@ -443,16 +523,19 @@ namespace PaidBodyguardsMod {
                 GTA.Native.Function.Call("SET_CHAR_WILL_DO_DRIVEBYS", g.Ped, true);
             } catch { }
             try {
-                // Seguimiento continuo en tiempo real al jugador (TASK_CAR_MISSION_PED_TARGET_NOT_AGAINST_TRAFFIC) sin tirones
-                g.Ped.Task.DriveTo(escortVeh, Player.Character, speed, false, false);
+                // TASK_CAR_MISSION_COORS_TARGET (sin _NOT_AGAINST_TRAFFIC) con drivingStyle=2:
+                // ignora semaforos y reglas de transito para seguir justo detras de Niko por cualquier carril o atajo.
+                GTA.Native.Function.Call(
+                    "TASK_CAR_MISSION_COORS_TARGET",
+                    g.Ped, escortVeh, targetPos.X, targetPos.Y, targetPos.Z,
+                    4, speed, 2, 3, 8);
                 g.EscortFollowTaskIssued = true;
+                g.EscortOrderRefreshMs = 0.0;
             } catch {
                 try {
-                    GTA.Native.Function.Call(
-                        "TASK_CAR_MISSION_COORS_TARGET_NOT_AGAINST_TRAFFIC",
-                        g.Ped, escortVeh, targetPos.X, targetPos.Y, targetPos.Z,
-                        4, speed, 2, 5, 10);
+                    g.Ped.Task.DriveTo(escortVeh, Player.Character, speed, false, false);
                     g.EscortFollowTaskIssued = true;
+                    g.EscortOrderRefreshMs = 0.0;
                 } catch { }
             }
         }
@@ -487,6 +570,7 @@ namespace PaidBodyguardsMod {
                 HandleEscortExitWhenPlayerOnFoot(deltaMs);
                 return;
             }
+            lastEscortPlayerVehicle = playerVeh;
 
             bool storyInGroup = HasNonGuardInPlayerGroup();
             int freePlayerSeats = CountFreePassengerSeats(playerVeh, storyInGroup);
@@ -495,6 +579,17 @@ namespace PaidBodyguardsMod {
             if (escortScanMs < 350.0) return;
             double stepMs = escortScanMs;
             escortScanMs = 0.0;
+
+            // Si Niko volvio a subir a un coche mientras la escolta venia aparcando, retomar Following sin cortes.
+            for (int i = 0; i < activeGuards.Count; i++) {
+                GuardEntry g = activeGuards[i];
+                if (g != null && g.EscortState == EscortVehState.Parking) {
+                    g.EscortState = EscortVehState.Following;
+                    g.EscortStateMs = 0.0;
+                    g.EscortStuckMs = 0.0;
+                    g.EscortFollowTaskIssued = false;
+                }
+            }
 
             List<GuardEntry> overflow = CollectEscortOverflowGuards(playerVeh, stepMs);
             AssignOverflowGuardsToEscortCars(overflow, playerVeh, playerPos, playerSpeed, freePlayerSeats, stepMs);
@@ -525,33 +620,167 @@ namespace PaidBodyguardsMod {
                     }
                 }
             }
+
+            // Si Niko arranco y dejo atras a companeros que no alcanzaron a subir a ningun coche (ej. coche de 2 puertas),
+            // teletransportarlos en un coche escolta detras de Niko estilo refuerzos de Dwayne (~42-60m).
+            TryWarpStrandedGuardsInEscortCar(overflow, playerVeh, playerPos, playerSpeed);
+        }
+
+        private void BeginEscortVehicleDismount(Vehicle ev) {
+            if (!Exists(ev)) return;
+            for (int k = 0; k < activeGuards.Count; k++) {
+                GuardEntry og = activeGuards[k];
+                if (og == null || og.EscortState == EscortVehState.None || og.EscortVehicle != ev) continue;
+                og.EscortState = EscortVehState.Exiting;
+                og.EscortStateMs = 0.0;
+                og.EscortStuckMs = 0.0;
+                try {
+                    if (Exists(og.Ped) && !og.Ped.isDead && og.Ped.isInVehicle(ev)) {
+                        if (og.EscortIsDriver) {
+                            GTA.Native.Function.Call("SET_DRIVE_TASK_CRUISE_SPEED", og.Ped, 0.0f);
+                            GTA.Native.Function.Call("TASK_CAR_TEMP_ACTION", og.Ped, ev, 1, 700);
+                        }
+                        og.Ped.Task.LeaveVehicle(ev, true);
+                    }
+                } catch { }
+            }
+        }
+
+        private Vector3 ComputeEscortParkTarget(Vector3 playerPos) {
+            Vector3 target = playerPos;
+            try {
+                if (Exists(lastEscortPlayerVehicle) && lastEscortPlayerVehicle.Position.DistanceTo(playerPos) <= 38.0f) {
+                    Vector3 behind = lastEscortPlayerVehicle.GetOffsetPosition(new Vector3(0.0f, -7.2f, 0.0f));
+                    Vector3 st = World.GetNextPositionOnStreet(behind);
+                    if (st != Vector3.Zero && st.DistanceTo(behind) <= 7.5f) target = st;
+                    else target = behind;
+                } else {
+                    Vector3 st = World.GetNextPositionOnStreet(playerPos);
+                    if (st != Vector3.Zero && st.DistanceTo(playerPos) <= 16.0f) target = st;
+                }
+            } catch { }
+            return target;
         }
 
         private void HandleEscortExitWhenPlayerOnFoot(double deltaMs) {
+            Vector3 playerPos = Vector3.Zero;
+            bool inShootout = lastGuardsInCombat;
+            try {
+                playerPos = Player.Character.Position;
+                if (Player.Character.isShooting) inShootout = true;
+            } catch { }
+            Vector3 parkTarget = ComputeEscortParkTarget(playerPos);
+
+            // 1) Gestionar conductores escolta: si aun vienen lejos (> 11.5m), acercan y aparcan detras del coche de Niko antes de bajar.
             for (int i = 0; i < activeGuards.Count; i++) {
                 GuardEntry g = activeGuards[i];
                 if (g == null) continue;
                 g.EscortLeftBehindMs = 0.0;
                 if (g.EscortState == EscortVehState.None) continue;
-                if (g.EscortState != EscortVehState.Exiting) {
-                    g.EscortState = EscortVehState.Exiting;
-                    g.EscortStateMs = 0.0;
-                    try {
-                        if (Exists(g.Ped) && !g.Ped.isDead && Exists(g.EscortVehicle) && g.Ped.isInVehicle(g.EscortVehicle)) {
-                            if (g.EscortIsDriver) {
-                                GTA.Native.Function.Call("SET_DRIVE_TASK_CRUISE_SPEED", g.Ped, 0.0f);
-                                GTA.Native.Function.Call("TASK_CAR_TEMP_ACTION", g.Ped, g.EscortVehicle, 1, 700);
-                            }
-                            g.Ped.Task.LeaveVehicle(g.EscortVehicle, true);
-                        }
-                    } catch { }
-                } else {
+
+                Vehicle ev = g.EscortVehicle;
+                bool inEscortCar = false;
+                try { inEscortCar = Exists(g.Ped) && !g.Ped.isDead && Exists(ev) && ev.isAlive && g.Ped.isInVehicle(ev); } catch { }
+
+                if (g.EscortState == EscortVehState.Exiting) {
                     g.EscortStateMs += deltaMs;
-                    bool stillInCar = false;
-                    try { stillInCar = Exists(g.Ped) && Exists(g.EscortVehicle) && g.Ped.isInVehicle(g.EscortVehicle); } catch { }
-                    if (!stillInCar || g.EscortStateMs >= 2600.0) {
+                    if (!inEscortCar || g.EscortStateMs >= 2600.0) {
                         CancelGuardEscort(g, false, true);
                     }
+                    continue;
+                }
+
+                // Si aun no habia subido al coche escolta (Seeking/Entering/Boarding/Waiting), cancelar de inmediato
+                if (g.EscortState != EscortVehState.Following && g.EscortState != EscortVehState.Parking) {
+                    CancelGuardEscort(g, false, true);
+                    continue;
+                }
+
+                if (!inEscortCar) {
+                    CancelGuardEscort(g, false, true);
+                    continue;
+                }
+
+                if (!g.EscortIsDriver) continue;
+
+                float dPark = 0.0f;
+                float dPlayer = 0.0f;
+                float evSpd = 0.0f;
+                try {
+                    dPark = ev.Position.DistanceTo(parkTarget);
+                    dPlayer = ev.Position.DistanceTo(playerPos);
+                    evSpd = ev.Speed;
+                } catch { }
+
+                float stopDist = inShootout ? 17.5f : 11.5f;
+
+                if (g.EscortState == EscortVehState.Following) {
+                    if (dPark <= stopDist || dPlayer <= (stopDist + 1.5f)) {
+                        BeginEscortVehicleDismount(ev);
+                    } else {
+                        g.EscortState = EscortVehState.Parking;
+                        g.EscortStateMs = 0.0;
+                        g.EscortStuckMs = 0.0;
+                        g.EscortOrderRefreshMs = 0.0;
+                        // Marcar tambien a sus pasajeros como Parking para que esperen dentro hasta frenar detras de Niko
+                        for (int k = 0; k < activeGuards.Count; k++) {
+                            GuardEntry mate = activeGuards[k];
+                            if (mate != null && mate != g && mate.EscortVehicle == ev && mate.EscortState == EscortVehState.Following) {
+                                mate.EscortState = EscortVehState.Parking;
+                                mate.EscortStateMs = 0.0;
+                            }
+                        }
+                        try {
+                            float spd = (dPark > 28.0f) ? (inShootout ? 21.0f : 17.5f) : 11.0f;
+                            GTA.Native.Function.Call(
+                                "TASK_CAR_MISSION_COORS_TARGET_NOT_AGAINST_TRAFFIC",
+                                g.Ped, ev, parkTarget.X, parkTarget.Y, parkTarget.Z,
+                                4, spd, 2, 4, 10);
+                        } catch { }
+                    }
+                    continue;
+                }
+
+                // Estado Parking activo: acercarse suavemente hasta detras del coche de Niko
+                g.EscortStateMs += deltaMs;
+                if (evSpd < 0.8f) g.EscortStuckMs += deltaMs;
+                else g.EscortStuckMs = 0.0;
+
+                if (dPark <= stopDist || dPlayer <= (stopDist + 1.5f) || g.EscortStuckMs >= 3200.0 || g.EscortStateMs >= 15000.0) {
+                    BeginEscortVehicleDismount(ev);
+                    continue;
+                }
+
+                g.EscortOrderRefreshMs += deltaMs;
+                float approachSpd = (dPark > 28.0f) ? (inShootout ? 21.0f : 17.5f) : ((dPark > 16.0f) ? 12.0f : 7.5f);
+                try {
+                    if (g.EscortOrderRefreshMs >= 1400.0) {
+                        g.EscortOrderRefreshMs = 0.0;
+                        GTA.Native.Function.Call(
+                            "TASK_CAR_MISSION_COORS_TARGET_NOT_AGAINST_TRAFFIC",
+                            g.Ped, ev, parkTarget.X, parkTarget.Y, parkTarget.Z,
+                            4, approachSpd, 2, 4, 10);
+                    } else {
+                        GTA.Native.Function.Call("SET_DRIVE_TASK_CRUISE_SPEED", g.Ped, approachSpd);
+                    }
+                } catch { }
+            }
+
+            // 2) Pasajeros huerfanos cuyo conductor ya no esta en Parking: desmontar limpiamente
+            for (int i = 0; i < activeGuards.Count; i++) {
+                GuardEntry g = activeGuards[i];
+                if (g == null || g.EscortIsDriver || (g.EscortState != EscortVehState.Following && g.EscortState != EscortVehState.Parking)) continue;
+                bool driverParking = false;
+                for (int k = 0; k < activeGuards.Count; k++) {
+                    GuardEntry dg = activeGuards[k];
+                    if (dg != null && dg.EscortIsDriver && dg.EscortVehicle == g.EscortVehicle && dg.EscortState == EscortVehState.Parking) {
+                        driverParking = true;
+                        break;
+                    }
+                }
+                if (!driverParking) {
+                    if (Exists(g.EscortVehicle)) BeginEscortVehicleDismount(g.EscortVehicle);
+                    else CancelGuardEscort(g, false, true);
                 }
             }
         }
@@ -584,15 +813,23 @@ namespace PaidBodyguardsMod {
             int readyToStealCount = 0;
             for (int i = 0; i < overflow.Count; i++) {
                 GuardEntry g = overflow[i];
-                if (g.EscortState != EscortVehState.None || g.EscortRetryCooldownMs > 0.0) continue;
+                if (g.EscortState != EscortVehState.None) {
+                    // Seguir acumulando tiempo de rezago mientras intenta subir sin exito (para activar warp si Niko arranca)
+                    if (g.EscortState != EscortVehState.Following && g.EscortState != EscortVehState.Exiting) {
+                        g.EscortLeftBehindMs += stepMs;
+                    }
+                    continue;
+                }
                 float d = 0.0f;
                 try { d = g.Ped.Position.DistanceTo(playerPos); } catch { }
                 bool noRoom = (freePlayerSeats == 0);
                 bool leftBehind = (d > 13.5f && (playerSpeed > 4.0f || d > 22.0f));
                 if (noRoom || leftBehind) {
+                    // En coches de 2 puertas llenos, desacoplar de inmediato de Player.Group para evitar que den vueltas alrededor del coche de Niko.
+                    if (noRoom) RemoveGuardFromPlayerGroup(g);
                     g.EscortLeftBehindMs += stepMs;
-                    double triggerMs = noRoom ? 800.0 : 1000.0;
-                    if (g.EscortLeftBehindMs >= triggerMs) readyToStealCount++;
+                    double triggerMs = noRoom ? 350.0 : 900.0;
+                    if (g.EscortRetryCooldownMs <= 0.0 && g.EscortLeftBehindMs >= triggerMs) readyToStealCount++;
                 } else if (freePlayerSeats > 0 && d <= 11.5f && playerSpeed < 2.5f) {
                     g.EscortLeftBehindMs = 0.0;
                 }
@@ -602,7 +839,7 @@ namespace PaidBodyguardsMod {
             for (int i = 0; i < overflow.Count; i++) {
                 GuardEntry g = overflow[i];
                 if (g.EscortState != EscortVehState.None || g.EscortRetryCooldownMs > 0.0) continue;
-                double triggerMs = (freePlayerSeats == 0) ? 800.0 : 1000.0;
+                double triggerMs = (freePlayerSeats == 0) ? 350.0 : 900.0;
                 if (g.EscortLeftBehindMs < triggerMs) continue;
 
                 Vehicle sharedVeh;
@@ -868,26 +1105,161 @@ namespace PaidBodyguardsMod {
             float turnDeg = AbsAngleDelta(curHeading, g.EscortLastHeading);
             g.EscortLastHeading = curHeading;
 
-            if (distToPlayer < 13.5f && playerSpeed < 2.5f) {
+            // Punto objetivo: justo detras del coche de Niko a una distancia prudente (10.5m).
+            Vector3 trailTarget = playerPos;
+            try { trailTarget = playerVeh.GetOffsetPosition(new Vector3(0.0f, -10.5f, 0.0f)); } catch { }
+            float distToTrail = 999f;
+            try { distToTrail = ev.Position.DistanceTo(trailTarget); } catch { }
+
+            if ((distToTrail <= 5.5f || distToPlayer <= 13.5f) && playerSpeed < 2.5f) {
                 try {
                     GTA.Native.Function.Call("SET_DRIVE_TASK_CRUISE_SPEED", g.Ped, 0.0f);
-                    GTA.Native.Function.Call("TASK_CAR_TEMP_ACTION", g.Ped, ev, 1, 600);
+                    GTA.Native.Function.Call("TASK_CAR_TEMP_ACTION", g.Ped, ev, 1, 550);
                 } catch { }
                 g.EscortFollowTaskIssued = false;
                 return;
             }
 
             float targetSpeed;
-            if (distToPlayer > 45.0f) targetSpeed = driveSpeedStraightMax;
-            else if (distToPlayer > 20.0f) targetSpeed = ClampFloat(playerSpeed + 9.0f, 18.0f, driveSpeedFast);
-            else targetSpeed = ClampFloat(playerSpeed + 3.0f, 10.0f, 23.0f);
-            if (turnDeg > 15.0f) targetSpeed = Math.Min(targetSpeed, 15.5f);
-            else if (turnDeg > 8.5f) targetSpeed = Math.Min(targetSpeed, 20.0f);
+            if (distToPlayer > 45.0f) {
+                targetSpeed = driveSpeedStraightMax;
+            } else if (distToPlayer > 22.0f) {
+                targetSpeed = ClampFloat(playerSpeed + 12.0f, 24.0f, Math.Max(driveSpeedFast, playerSpeed + 12.0f));
+            } else if (distToPlayer < 11.5f) {
+                // Demasiado pegado al parachoques trasero de Niko: moderar velocidad para mantener distancia prudente.
+                targetSpeed = Math.Max(4.0f, playerSpeed - 2.0f);
+            } else {
+                targetSpeed = ClampFloat(playerSpeed + 2.5f, 12.0f, Math.Max(36.0f, playerSpeed + 4.0f));
+            }
+            if (turnDeg > 18.0f) targetSpeed = Math.Min(targetSpeed, 21.0f);
+            else if (turnDeg > 11.0f) targetSpeed = Math.Min(targetSpeed, 27.0f);
 
-            if (!g.EscortFollowTaskIssued) {
-                IssueEscortFollowTask(g, ev, playerPos, targetSpeed);
+            g.EscortOrderRefreshMs += stepMs;
+            if (!g.EscortFollowTaskIssued || g.EscortOrderRefreshMs >= 700.0) {
+                IssueEscortFollowTask(g, ev, trailTarget, targetSpeed);
             } else {
                 try { GTA.Native.Function.Call("SET_DRIVE_TASK_CRUISE_SPEED", g.Ped, targetSpeed); } catch { }
+            }
+        }
+
+        private void TryWarpStrandedGuardsInEscortCar(List<GuardEntry> overflow, Vehicle playerVeh, Vector3 playerPos, float playerSpeed) {
+            if (overflow == null || overflow.Count == 0 || !Exists(playerVeh)) return;
+
+            List<GuardEntry> stranded = new List<GuardEntry>();
+            bool triggerWarp = false;
+            for (int i = 0; i < overflow.Count; i++) {
+                GuardEntry g = overflow[i];
+                if (g == null || !IsGuardAvailable(g)) continue;
+                if (g.EscortState == EscortVehState.Following || g.EscortState == EscortVehState.Exiting) continue;
+                // Si el guardia ya logro sentarse dentro de un coche escolta, conservar ese coche
+                if (Exists(g.EscortVehicle)) {
+                    bool alreadyIn = false;
+                    try { alreadyIn = g.Ped.isInVehicle(g.EscortVehicle); } catch { }
+                    if (alreadyIn) continue;
+                }
+
+                float d = 0.0f;
+                try { d = g.Ped.Position.DistanceTo(playerPos); } catch { }
+                stranded.Add(g);
+
+                if ((d >= 75.0f && playerSpeed > 2.5f)
+                    || d >= 95.0f
+                    || (g.EscortLeftBehindMs >= 6500.0 && d >= 35.0f && playerSpeed > 4.0f)) {
+                    triggerWarp = true;
+                }
+            }
+            if (!triggerWarp || stranded.Count == 0) return;
+
+            // 1) Si ya hay un coche escolta activo conducido por otro companero con asiento libre, subirlos a ese mismo coche.
+            GuardEntry activeDriver = null;
+            for (int i = 0; i < activeGuards.Count; i++) {
+                GuardEntry dg = activeGuards[i];
+                if (dg != null && dg.EscortIsDriver && dg.EscortState == EscortVehState.Following && Exists(dg.EscortVehicle) && dg.EscortVehicle.isAlive) {
+                    activeDriver = dg;
+                    break;
+                }
+            }
+            if (activeDriver != null) {
+                Vehicle sharedEv = activeDriver.EscortVehicle;
+                for (int i = stranded.Count - 1; i >= 0; i--) {
+                    VehicleSeat seat = FindFreePassengerSeat(sharedEv);
+                    if (seat == VehicleSeat.None) break;
+                    GuardEntry sg = stranded[i];
+                    try {
+                        RemoveGuardFromPlayerGroup(sg);
+                        sg.Ped.RelationshipGroup = RelationshipGroup.Player;
+                        sg.Ped.BlockPermanentEvents = true;
+                        sg.Ped.Task.ClearAll();
+                        sg.Ped.WarpIntoVehicle(sharedEv, seat);
+                        try { GTA.Native.Function.Call("SET_CHAR_WILL_DO_DRIVEBYS", sg.Ped, true); } catch { }
+                        sg.EscortVehicle = sharedEv;
+                        sg.EscortSeat = seat;
+                        sg.EscortIsDriver = false;
+                        sg.EscortState = EscortVehState.Following;
+                        sg.EscortStateMs = 0.0;
+                        sg.EscortLeftBehindMs = 0.0;
+                        sg.EscortStuckMs = 0.0;
+                        stranded.RemoveAt(i);
+                    } catch { }
+                }
+                try {
+                    if (sharedEv.Position.DistanceTo(playerPos) > 95.0f) {
+                        TryRepositionEscortCarBehindPlayer(activeDriver, playerVeh);
+                        activeDriver.EscortFollowTaskIssued = false;
+                    }
+                } catch { }
+                if (stranded.Count == 0) return;
+            }
+
+            // 2) Ningun coche escolta con sitio: spawnear coche urbano de 4 puertas ESTRICTAMENTE detras de Niko (~34-70m, estilo Dwayne) con todos los rezagados dentro.
+            Vector3 nodePos;
+            float nodeHeading;
+            if (!TryFindRoadNodeStrictlyBehindVehicle(playerVeh, 24.0f, 78.0f, true, out nodePos, out nodeHeading)) {
+                return;
+            }
+
+            string[] escortModels = new string[] { "SENTINEL", "SCHAFTER", "ORACLE", "ADMIRAL", "PRIMO", "SULTAN", "DILETTANTE", "EMPEROR" };
+            Vehicle spawnedCar = null;
+            try {
+                Model m = new Model(escortModels[rng.Next(escortModels.Length)]);
+                if (!m.isValid) m = new Model("SENTINEL");
+                spawnedCar = World.CreateVehicle(m, new Vector3(nodePos.X, nodePos.Y, nodePos.Z + 0.35f));
+                if (!Exists(spawnedCar)) return;
+                spawnedCar.isRequiredForMission = true;
+                spawnedCar.DoorLock = DoorLock.None;
+                spawnedCar.EngineRunning = true;
+
+                spawnedCar.Heading = nodeHeading;
+                GTA.Native.Function.Call("SET_CAR_ON_GROUND_PROPERLY", spawnedCar);
+
+                VehicleSeat[] seats = new VehicleSeat[] { VehicleSeat.Driver, VehicleSeat.RightFront, VehicleSeat.LeftRear, VehicleSeat.RightRear };
+                for (int i = 0; i < stranded.Count && i < seats.Length; i++) {
+                    GuardEntry sg = stranded[i];
+                    RemoveGuardFromPlayerGroup(sg);
+                    sg.Ped.RelationshipGroup = RelationshipGroup.Player;
+                    sg.Ped.BlockPermanentEvents = true;
+                    sg.Ped.Task.ClearAll();
+                    sg.Ped.WarpIntoVehicle(spawnedCar, seats[i]);
+                    try { GTA.Native.Function.Call("SET_CHAR_WILL_DO_DRIVEBYS", sg.Ped, true); } catch { }
+                    sg.EscortVehicle = spawnedCar;
+                    sg.EscortSeat = seats[i];
+                    sg.EscortIsDriver = (i == 0);
+                    sg.EscortState = EscortVehState.Following;
+                    sg.EscortStateMs = 0.0;
+                    sg.EscortLeftBehindMs = 0.0;
+                    sg.EscortStuckMs = 0.0;
+                    sg.EscortFollowTaskIssued = false;
+                    sg.EscortLastHeading = nodeHeading;
+                }
+
+                float matchSpd = ClampFloat(Math.Max(playerSpeed, 16.0f), 16.0f, 30.0f);
+                try { GTA.Native.Function.Call("SET_CAR_FORWARD_SPEED", spawnedCar, matchSpd); } catch { }
+                Vector3 trailPt = playerPos;
+                try { trailPt = playerVeh.GetOffsetPosition(new Vector3(0.0f, -10.5f, 0.0f)); } catch { }
+                IssueEscortFollowTask(stranded[0], spawnedCar, trailPt, ClampFloat(playerSpeed + 12.0f, 24.0f, Math.Max(driveSpeedFast, playerSpeed + 12.0f)));
+                GuardBanter(stranded[0], PickBanter(BanterEscortCarLines), "GENERIC_YES");
+            } catch {
+                try { if (Exists(spawnedCar)) spawnedCar.NoLongerNeeded(); } catch { }
             }
         }
 
@@ -1056,9 +1428,11 @@ namespace PaidBodyguardsMod {
             try {
                 if (GTA.Native.Function.Call<bool>("IS_INTERIOR_SCENE")) return true;
             } catch { }
-            // 2) GET_ROOM_KEY_FROM_CHAR devuelve != 0 dentro de cualquier habitacion (incl. pisos francos).
+            // 2) GET_KEY_FOR_CHAR_IN_ROOM (GTA IV oficial) devuelve != 0 dentro de cualquier habitacion (incl. pisos francos).
             try {
-                int roomKey = GTA.Native.Function.Call<int>("GET_ROOM_KEY_FROM_CHAR", Player.Character);
+                GTA.Native.Pointer keyPtr = new GTA.Native.Pointer(typeof(int));
+                GTA.Native.Function.Call("GET_KEY_FOR_CHAR_IN_ROOM", Player.Character, keyPtr);
+                int roomKey = (int)keyPtr;
                 if (roomKey != 0) return true;
             } catch { }
             // 3) GET_INTERIOR_FROM_CHAR usa parametro Pointer de salida en SHDN.
@@ -1174,6 +1548,20 @@ namespace PaidBodyguardsMod {
             if (!playerInVeh || veh == null || !Exists(veh)) return;
             if (!storyInGroup) return;
 
+            // Si el unico NPC no-guardia en el grupo es el VIP del encargo y YA esta sentado dentro del coche de Niko,
+            // no expulsar al guardia del asiento delantero derecho innecesariamente.
+            if (activeContract != null && activeContract.Type == ContractType.VipEscort && Exists(activeContract.VipPed)) {
+                try {
+                    bool vipInGrp = Player.Group.isMember(activeContract.VipPed);
+                    bool vipSeated = activeContract.VipPed.isInVehicle(veh);
+                    int totalGrp = Player.Group.MemberCount;
+                    int oursGrp = CountActiveGuardsInPlayerGroup();
+                    if (vipInGrp && vipSeated && totalGrp <= oursGrp + 1) {
+                        return;
+                    }
+                } catch { }
+            }
+
             int maxPass = GetMaxPassengerSeats(veh);
 
             // 1) Si un guardia ocupa el asiento delantero derecho (RightFront = 0), moverlo atras o bajarlo.
@@ -1259,10 +1647,6 @@ namespace PaidBodyguardsMod {
                 if (driver != null && driver.Exists()) return driver;
             } catch { }
             try {
-                Ped driver = GTA.Native.Function.Call<Ped>("GET_DRIVER_OF_CAR", veh);
-                if (driver != null && driver.Exists()) return driver;
-            } catch { }
-            try {
                 GTA.Native.Pointer driverPtr = new GTA.Native.Pointer(typeof(Ped));
                 GTA.Native.Function.Call("GET_DRIVER_OF_CAR", veh, driverPtr);
                 Ped driver = (Ped)driverPtr;
@@ -1274,11 +1658,10 @@ namespace PaidBodyguardsMod {
         private bool IsPedDriver(Ped ped, Vehicle veh) {
             if (!Exists(ped) || veh == null) return false;
             try {
-                Ped driver = GTA.Native.Function.Call<Ped>("GET_DRIVER_OF_CAR", veh);
+                Ped driver = veh.GetPedOnSeat(VehicleSeat.Driver);
                 if (driver != null && driver.Exists()) return IsSamePed(driver, ped);
             } catch { }
             try {
-                // Fallback para firmas SHDN que exponen el ped por parametro out.
                 GTA.Native.Pointer driverPtr = new GTA.Native.Pointer(typeof(Ped));
                 GTA.Native.Function.Call("GET_DRIVER_OF_CAR", veh, driverPtr);
                 Ped driver = (Ped)driverPtr;
@@ -1333,13 +1716,7 @@ namespace PaidBodyguardsMod {
                 if (occupant != null && occupant.Exists()) return occupant;
             } catch { }
 
-            // 2) Retorno directo (algunas firmas SHDN / nativas)
-            try {
-                Ped occupant = GTA.Native.Function.Call<Ped>("GET_CHAR_IN_CAR_PASSENGER_SEAT", veh, seat);
-                if (occupant != null && occupant.Exists()) return occupant;
-            } catch { }
-
-            // 3) Parametro out pointer (Ped)
+            // 2) Nativa GTA IV oficial con parametro out Pointer (Ped).
             try {
                 GTA.Native.Pointer pedPtr = new GTA.Native.Pointer(typeof(Ped));
                 GTA.Native.Function.Call("GET_CHAR_IN_CAR_PASSENGER_SEAT", veh, seat, pedPtr);
@@ -1416,9 +1793,15 @@ namespace PaidBodyguardsMod {
             try {
                 // API SHDN oficial primero (PassengerSeats).
                 maxPassengers = veh.PassengerSeats;
-                if (maxPassengers < 1) maxPassengers = GTA.Native.Function.Call<int>("GET_MAXIMUM_NUMBER_OF_PASSENGERS", veh);
             } catch {
-                try { maxPassengers = GTA.Native.Function.Call<int>("GET_MAXIMUM_NUMBER_OF_PASSENGERS", veh); } catch { maxPassengers = 3; }
+                maxPassengers = 0;
+            }
+            if (maxPassengers < 1) {
+                try {
+                    GTA.Native.Pointer pMax = new GTA.Native.Pointer(typeof(int));
+                    GTA.Native.Function.Call("GET_MAXIMUM_NUMBER_OF_PASSENGERS", veh, pMax);
+                    maxPassengers = (int)pMax;
+                } catch { maxPassengers = 3; }
             }
             if (maxPassengers < 1) maxPassengers = 1;
             if (maxPassengers > 6) maxPassengers = 6;
@@ -1470,15 +1853,9 @@ namespace PaidBodyguardsMod {
         private bool TryGetBlipCoords(int blip, out Vector3 p) {
             p = Vector3.Zero;
             try {
-                p = GTA.Native.Function.Call<Vector3>("GET_BLIP_COORDS", blip);
-                return true;
-            } catch { }
-            try {
-                GTA.Native.Pointer px = new GTA.Native.Pointer(typeof(float));
-                GTA.Native.Pointer py = new GTA.Native.Pointer(typeof(float));
-                GTA.Native.Pointer pz = new GTA.Native.Pointer(typeof(float));
-                GTA.Native.Function.Call("GET_BLIP_COORDS", blip, px, py, pz);
-                p = new Vector3((float)px, (float)py, (float)pz);
+                GTA.Native.Pointer vPtr = new GTA.Native.Pointer(typeof(Vector3));
+                GTA.Native.Function.Call("GET_BLIP_COORDS", blip, vPtr);
+                p = (Vector3)vPtr;
                 return true;
             } catch { }
             return false;
@@ -1564,7 +1941,7 @@ namespace PaidBodyguardsMod {
             if (g == null || !Exists(g.Ped) || veh == null || !Exists(veh)) return false;
             bool isBike = false;
             try { isBike = veh.Model.isBike; } catch { }
-            float speed = fastDrivingMode ? (isBike ? Math.Min(driveSpeedFast, 22.0f) : driveSpeedFast) : driveSpeedNormal;
+            float speed = fastDrivingMode ? (isBike ? Math.Min(driveSpeedFast, 32.0f) : driveSpeedFast) : driveSpeedNormal;
             bool obeyTraffic = !fastDrivingMode;
             int driveStyle = fastDrivingMode ? 2 : 1;
             try { g.Ped.BlockPermanentEvents = true; } catch { }
@@ -1765,30 +2142,30 @@ namespace PaidBodyguardsMod {
 
                 float targetSpeed;
                 if (fastDrivingMode) {
-                    targetSpeed = isBike ? Math.Min(driveSpeedFast, 22.0f) : driveSpeedFast;
-                    if (!isBike && g.DriveStraightMs >= 1500.0 && dist > 140.0f) {
+                    targetSpeed = isBike ? Math.Min(driveSpeedFast, 32.0f) : driveSpeedFast;
+                    if (!isBike && g.DriveStraightMs >= 1000.0 && dist > 110.0f) {
                         targetSpeed = driveSpeedStraightMax;
                     }
-                    if (turnDeg > 14.0f) {
-                        targetSpeed = Math.Min(targetSpeed, 13.5f);
-                    } else if (turnDeg > 7.0f) {
-                        targetSpeed = Math.Min(targetSpeed, 18.0f);
+                    if (turnDeg > 18.0f) {
+                        targetSpeed = Math.Min(targetSpeed, 21.0f);
+                    } else if (turnDeg > 10.0f) {
+                        targetSpeed = Math.Min(targetSpeed, 28.0f);
                     }
                     if (HasSlowVehicleAhead(veh)) {
-                        targetSpeed = Math.Min(targetSpeed, 16.5f);
+                        targetSpeed = Math.Min(targetSpeed, 24.0f);
                     }
                 } else {
                     targetSpeed = driveSpeedNormal;
-                    if (turnDeg > 14.0f) {
-                        targetSpeed = Math.Min(targetSpeed, 11.5f);
+                    if (turnDeg > 18.0f) {
+                        targetSpeed = Math.Min(targetSpeed, 16.0f);
                     }
                 }
 
                 // Desaceleracion progresiva al acercarse al destino
-                if (dist < 38.0f) {
-                    targetSpeed = Math.Min(targetSpeed, 10.0f);
-                } else if (dist < 75.0f) {
-                    targetSpeed = Math.Min(targetSpeed, 16.0f);
+                if (dist < 30.0f) {
+                    targetSpeed = Math.Min(targetSpeed, 11.0f);
+                } else if (dist < 60.0f) {
+                    targetSpeed = Math.Min(targetSpeed, 19.0f);
                 }
 
                 if (Math.Abs(targetSpeed - g.DriveCurrentCruiseSpeed) >= 1.2f) {

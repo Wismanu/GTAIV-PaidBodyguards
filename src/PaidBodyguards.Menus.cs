@@ -171,6 +171,11 @@ namespace PaidBodyguardsMod {
 
             if (menuSelectedIndex >= menuEntries.Count) menuSelectedIndex = Math.Max(0, menuEntries.Count - 1);
             if (menuSelectedIndex < 0) menuSelectedIndex = 0;
+
+            // Publicar snapshot atomico para OnPerFrameDrawing (hilo D3D) y cachear barra de estado sin nativas por frame.
+            menuEntriesSnapshot = menuEntries.ToArray();
+            cachedMenuStatusLine = BuildMenuStatusLine();
+            menuStatusRefreshMs = 0.0;
         }
 
         private void NavigateMenuTo(string view) {
@@ -391,7 +396,7 @@ namespace PaidBodyguardsMod {
 
         private void BuildAccionesMenuEntries() {
             AddMenuEntry(L("< Volver", "< Back"), L("Volver al menu principal.", "Return to main menu."), true, () => NavigateMenuTo("main"));
-            AddMenuEntry(L("Tactica global: ", "Global tactic: ") + GetTacticLabel(currentTactic), L("Cicla tactica (Seguir / Defender / Agresivo / Pasivo). Tecla rapida: ", "Cycle tactic (Follow / Hold / Aggressive / Passive). Hotkey: ") + keyTactic + ".", true, () => { CycleTactic(); BuildMenuEntries(); });
+            AddMenuEntry(L("Tactica global: ", "Global tactic: ") + GetTacticLabel(currentTactic), L("Seguir: escolta reactiva (no disparan a desarmados).\nDefender: perimetro fijo con cobertura.\nAgresivo: ofensiva proactiva (atacan primero).\nPasivo: arma guardada, cero disparos (incluso con 2+ estrellas).\nTecla rapida: ", "Follow: reactive escort (never shoot unarmed).\nHold: fixed perimeter with cover.\nAggressive: proactive offense (engage first).\nPassive: holstered, zero fire (even at 2+ stars).\nHotkey: ") + keyTactic + ".", true, () => { CycleTactic(); BuildMenuEntries(); });
             AddMenuEntry(L("Estilo de combate: ", "Combat style: ") + GetCombatStyleLabel(combatStyle), L("Cicla el estilo de pelea del equipo: Ambos / A distancia / Melee. Tecla rapida: ", "Cycle squad combat style: Both / Ranged / Melee. Hotkey: ") + keyCombatStyle + ".", true, () => { CycleCombatStyle(); BuildMenuEntries(); });
             AddMenuEntry(L("Formacion equipo: ", "Squad formation: ") + GetFormationLabel(), L("Cicla la formacion nativa del grupo (Auto / 0-4). Aplica a la tactica Seguir.", "Cycle native group formation (Auto / 0-4). Applies to Follow."), true, CycleGroupFormation);
             AddMenuEntry(L("Reagrupar equipo (desatascar)", "Regroup squad (unstuck)"), L("Trae a todos los guardias activos cerca de ti (o los sube a tu coche si hay espacio). Util si se quedan trabados.", "Brings all active guards next to you (or into your vehicle). Useful if stuck."), true, () => { CloseMenu(); RegroupGuards(-1); });
@@ -422,8 +427,10 @@ namespace PaidBodyguardsMod {
 
         private void BuildAjustesMenuEntries() {
             AddMenuEntry(L("< Volver", "< Back"), L("Volver al menu principal.", "Return to main menu."), true, () => NavigateMenuTo("main"));
-            AddMenuEntry(L("HUD sobre companeros: ", "Overhead Guard HUD: ") + (showGuardHud ? "ON" : "OFF"), L("Muestra u oculta la info y dialogos flotantes encima de cada guardia. Tecla: ", "Show or hide floating info and dialogues above each guard. Hotkey: ") + keyToggleHud + ".", true, () => { ToggleGuardHud(); BuildMenuEntries(); });
+            AddMenuEntry(L("HUD de equipo: ", "Squad HUD: ") + (showGuardHud ? "ON" : "OFF"), L("Muestra u oculta la informacion y dialogos de los guardias. Tecla: ", "Show or hide guard info and dialogues. Hotkey: ") + keyToggleHud + ".", true, () => { ToggleGuardHud(); BuildMenuEntries(); });
+            AddMenuEntry(L("Posicion info HUD: ", "HUD info layout: ") + (hudGuardBottomRight ? L("Abajo derecha", "Bottom-right") : L("Sobre companero", "Overhead")), L("Elige donde mostrar la info completa (HP, chaleco, municion, XP, lealtad):\n- Sobre companero: toda la info flotando encima de cada guardia.\n- Abajo derecha: fichas apiladas en la esquina inferior derecha y solo el nombre sobre cada companero.", "Choose where full guard stats (HP, armor, ammo, XP, loyalty) appear:\n- Overhead: full info floating above each guard.\n- Bottom-right: stacked cards in the bottom-right corner with name-only above each guard."), true, () => { ToggleGuardHudLayout(); BuildMenuEntries(); }, System.Drawing.Color.FromArgb(255, 165, 235, 255));
             AddMenuEntry(L("Disciplina de fuego: ", "Fire discipline: ") + (fireDisciplineEnabled ? "ON" : "OFF"), L("Si apuntas a un civil desarmado, los guardias contienen el fuego.", "Guards hold fire if you aim at an unarmed civilian."), true, ToggleFireDiscipline);
+            AddMenuEntry(L("Disciplina en vehiculos: ", "Vehicle discipline: ") + (vehicleDisciplineEnabled ? "ON" : "OFF"), L("En coche (fuera de tactica Agresivo), ignoran choques de trafico y duenos civiles desarmados, priorizan subir al coche y solo disparan ante amenazas armadas, encargos, policia o si tu disparas.", "In vehicles (outside Aggressive tactic), guards ignore traffic bumps and unarmed car owners, prioritize boarding, and only engage armed threats, jobs, cops, or when you shoot."), true, ToggleVehicleDiscipline);
             AddMenuEntry(L("Comentarios y dialogos: ", "Guard banter & dialogues: ") + (banterEnabled ? "ON" : "OFF"), L("Frases flotantes y voces al combatir, curarse, patrullar o cobrar.", "Floating lines and voices during combat, healing, patrol, and payday."), true, ToggleBanter);
             AddMenuEntry(L("Auto-reagrupar rezagados: ", "Auto-regroup stragglers: ") + (enableAutoRegroup ? "ON" : "OFF"), L("Si un guardia queda a mas de " + (int)autoRegroupDistance + "m (fuera de HOLD, cinematicas e interiores), se reagrupa solo.", "If a guard falls behind over " + (int)autoRegroupDistance + "m (outside Hold/cutscenes/interiors), they regroup automatically."), true, ToggleAutoRegroup);
             AddMenuEntry(L("Escolta en vehiculo robado: ", "Stolen escort vehicle: ") + (enableEscortVehicles ? "ON" : "OFF"), L("Si no caben en tu coche o moto, toman un vehiculo cercano (priorizando vacios) y te escoltan detras (reposicionan >" + (int)escortRegroupDistance + "m).", "If your vehicle is full, guards grab a nearby car (empty ones first) and escort behind you (repositions >" + (int)escortRegroupDistance + "m)."), true, ToggleEscortVehicles);
@@ -511,10 +518,10 @@ namespace PaidBodyguardsMod {
             }
 
             bool anyOverride = false;
-            for (int i = 0; i < activeGuards.Count; i++) { if (activeGuards[i].IndividualHold) { anyOverride = true; break; } }
+            for (int i = 0; i < activeGuards.Count; i++) { if (activeGuards[i].IndividualHold || activeGuards[i].HasIndividualTactic) { anyOverride = true; break; } }
             if (anyOverride) {
                 AddMenuEntry(L("Quitar overrides individuales", "Clear individual overrides"), L("Devuelve a todos los guardias a la tactica global actual.", "Return all guards to the global tactic."), true, () => {
-                    for (int i = 0; i < activeGuards.Count; i++) { activeGuards[i].IndividualHold = false; ApplyTacticToGuard(activeGuards[i], currentTactic); }
+                    for (int i = 0; i < activeGuards.Count; i++) { activeGuards[i].IndividualHold = false; activeGuards[i].HasIndividualTactic = false; activeGuards[i].IndividualTactic = currentTactic; ApplyTacticToGuard(activeGuards[i], currentTactic); }
                     ShowMessage(L("Overrides individuales quitados.", "Individual overrides cleared."), 2000);
                     BuildMenuEntries();
                 });
@@ -730,7 +737,7 @@ namespace PaidBodyguardsMod {
             }
             string lvLine = enableLevels ? (L("\nNivel: ", "\nLevel: ") + BuildLevelXpText(g.Contact) + L(" | Prec: ", " | Acc: ") + GetEffectiveAccuracy(g.Contact) + L("% | Sueldo: $", "% | Salary: $") + GetEffectiveSalary(g.Contact) + salTime) : (L("\nPrec: ", "\nAcc: ") + GetEffectiveAccuracy(g.Contact) + L("% | Sueldo: $", "% | Salary: $") + GetEffectiveSalary(g.Contact) + salTime);
             string down = g.Downed ? (L("\nEstado: CAIDO (", "\nStatus: DOWNED (") + Math.Max(0, (int)Math.Ceiling(g.DownedRemainingMs / 1000.0)) + L("s para estabilizar)", "s to stabilize)")) : "";
-            string ovr = g.IndividualHold ? L("\nOverride: Mantener posicion (individual)", "\nOverride: Hold position (solo)") : (L("\nTactica global: ", "\nGlobal tactic: ") + GetTacticLabel(currentTactic));
+            string ovr = (g.IndividualHold || g.HasIndividualTactic) ? (L("\nOverride individual: ", "\nIndividual order: ") + GetTacticLabel(GetEffectiveTactic(g))) : (L("\nTactica global: ", "\nGlobal tactic: ") + GetTacticLabel(currentTactic));
             return g.Contact.Name + " (" + g.Contact.RoleName + ")" + lvLine + loyText
                 + L("\nHistorial: Bajas " + g.Contact.Kills + " | Derribados " + g.Contact.Knockdowns + " | Curas " + g.Contact.HealsDone + " | Caidas " + g.Contact.TimesDowned, "\nRecord: Kills " + g.Contact.Kills + " | KOs " + g.Contact.Knockdowns + " | Heals " + g.Contact.HealsDone + " | Downed " + g.Contact.TimesDowned)
                 + "\nHP: " + hp + "/" + maxHp

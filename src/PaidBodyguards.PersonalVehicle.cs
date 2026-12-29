@@ -27,44 +27,72 @@ namespace PaidBodyguardsMod {
 
             fixerVehicleCatalog.Clear();
 
+            // Broker: inicios en Hove Beach — motos ligeras, usados de barrio y primeros 4 puertas ($850 - $9,500)
             fixerVehicleCatalog["Broker"] = new List<VehicleCatalogItem> {
-                new VehicleCatalogItem("sanchez", "Sanchez", 12000, true, L("Moto cross", "Dirt bike")),
-                new VehicleCatalogItem("futo", "Karin Futo", 14000, false, L("Coupe callejero", "Street coupe")),
-                new VehicleCatalogItem("blista", "Blista Compact", 15000, false, L("Compacto agil", "Agile compact")),
-                new VehicleCatalogItem("willard", "Willard", 18000, false, L("Sedan clasico", "Classic sedan")),
-                new VehicleCatalogItem("pcj", "PCJ 600", 20000, true, L("Moto deportiva", "Sport bike")),
-                new VehicleCatalogItem("dukes", "Imponte Dukes", 22000, false, L("Muscle clasico", "Classic muscle"))
+                new VehicleCatalogItem("faggio", "Faggio", 850, true, L("Scooter urbano (2 plazas)", "City scooter (2-seat)")),
+                new VehicleCatalogItem("emperor2", "Albany Emperor (Usado)", 1400, false, L("Sedan viejo de barrio (4 plazas)", "Beater sedan (4-seat)")),
+                new VehicleCatalogItem("sabre2", "Declasse Sabre (Usado)", 1900, false, L("Coupe gastado (2 plazas)", "Beater coupe (2-seat)")),
+                new VehicleCatalogItem("ingot", "Vulcar Ingot", 2400, false, L("Familiar economico (4 plazas)", "Budget wagon (4-seat)")),
+                new VehicleCatalogItem("manana", "Albany Manana", 2900, false, L("Clasico retro (2 plazas)", "Retro classic (2-seat)")),
+                new VehicleCatalogItem("lokus", "Emperor Lokus", 3500, false, L("Sedan practico (4 plazas)", "Practical sedan (4-seat)")),
+                new VehicleCatalogItem("willard", "Willard", 4200, false, L("Sedan clasico (4 plazas)", "Classic sedan (4-seat)")),
+                new VehicleCatalogItem("blista", "Dinka Blista Compact", 4800, false, L("Compacto agil (2 plazas)", "Agile compact (2-seat)")),
+                new VehicleCatalogItem("sanchez", "Maibatsu Sanchez", 5400, true, L("Moto cross (2 plazas)", "Dirt bike (2-seat)")),
+                new VehicleCatalogItem("hakumai", "Dinka Hakumai", 6000, false, L("Sedan japones (4 plazas)", "Japanese sedan (4-seat)")),
+                new VehicleCatalogItem("primo", "Albany Primo", 6800, false, L("Sedan 4 puertas (4 plazas)", "4-door sedan (4-seat)")),
+                new VehicleCatalogItem("futo", "Karin Futo", 7800, false, L("Coupe callejero drift (2 plazas)", "Street drift coupe (2-seat)")),
+                new VehicleCatalogItem("vigero", "Declasse Vigero", 9500, false, L("Muscle clasico (2 plazas)", "Classic muscle (2-seat)"))
             };
 
+            // Bohan: gama media — muscle cars, deportivos callejeros, sedanes de banda y primeros SUV ($10,500 - $28,000)
             fixerVehicleCatalog["Bohan"] = new List<VehicleCatalogItem> {
-                new VehicleCatalogItem("sabregt", "Sabre GT", 25000, false, L("Muscle rapido", "Fast muscle")),
-                new VehicleCatalogItem("sentinel", "Ubermacht Sentinel", 25000, false, L("Sedan deportivo", "Sport sedan")),
-                new VehicleCatalogItem("schafter", "Benefactor Schafter", 25000, false, L("Ejecutivo 4 puertas", "Executive 4-door")),
-                new VehicleCatalogItem("nrg900", "NRG 900", 25000, true, L("Supermoto", "Superbike")),
-                new VehicleCatalogItem("pmp600", "Schyster PMP 600", 32000, false, L("Sedan blindable", "Heavy sedan")),
-                new VehicleCatalogItem("sultan", "Karin Sultan", 35000, false, L("4x4 callejero (4 plazas)", "AWD 4-seat street")),
-                new VehicleCatalogItem("cavalcade", "Albany Cavalcade", 40000, false, L("SUV 4 plazas", "4-seat SUV"))
+                new VehicleCatalogItem("uranus", "Vapid Uranus", 10500, false, L("Coupe turbo retro (2 plazas)", "Retro turbo coupe (2-seat)")),
+                new VehicleCatalogItem("admiral", "Dundreary Admiral", 11500, false, L("Sedan amplio clasico (4 plazas)", "Full-size sedan (4-seat)")),
+                new VehicleCatalogItem("chavos", "Dinka Chavos", 12500, false, L("Sedan callejero (4 plazas)", "Street sedan (4-seat)")),
+                new VehicleCatalogItem("ruiner", "Imponte Ruiner", 13500, false, L("Muscle T-top (2 plazas)", "T-top muscle (2-seat)")),
+                new VehicleCatalogItem("pcj", "Shitzu PCJ 600", 14500, true, L("Moto deportiva (2 plazas)", "Sport bike (2-seat)")),
+                new VehicleCatalogItem("dukes", "Imponte Dukes", 15500, false, L("Muscle americano (2 plazas)", "American muscle (2-seat)")),
+                new VehicleCatalogItem("rancher", "Declasse Rancher", 16500, false, L("4x4 robusto (2 plazas)", "Rugged 4x4 (2-seat)")),
+                new VehicleCatalogItem("bobber", "Freeway Bobber", 17500, true, L("Moto chopper clasica (2 plazas)", "Classic chopper (2-seat)")),
+                new VehicleCatalogItem("sabregt", "Declasse Sabre GT", 19000, false, L("Muscle V8 potente (2 plazas)", "Fast V8 muscle (2-seat)")),
+                new VehicleCatalogItem("sentinel", "Ubermacht Sentinel", 20500, false, L("Coupe deportivo (2 plazas)", "Sport coupe (2-seat)")),
+                new VehicleCatalogItem("schafter", "Benefactor Schafter", 22000, false, L("Sedan ejecutivo mafia (4 plazas)", "Executive 4-door (4-seat)")),
+                new VehicleCatalogItem("landstalker", "Dundreary Landstalker", 24500, false, L("SUV familiar 4x4 (4 plazas)", "4x4 SUV (4-seat)")),
+                new VehicleCatalogItem("sultan", "Karin Sultan", 28000, false, L("Sedan deportivo AWD (4 plazas)", "AWD sport sedan (4-seat)"))
             };
 
+            // Algonquin: gama alta — ejecutivos, SUVs de lujo, deportivos europeos y Gran Turismo ($26,000 - $98,000)
             fixerVehicleCatalog["Algonquin"] = new List<VehicleCatalogItem> {
-                new VehicleCatalogItem("huntley", "Huntley Sport", 40000, false, L("SUV de lujo", "Luxury SUV")),
-                new VehicleCatalogItem("coquette", "Invetero Coquette", 41000, false, L("Deportivo V8", "V8 sports car")),
-                new VehicleCatalogItem("comet", "Pfister Comet", 60000, false, L("Deportivo aleman", "German sports car")),
-                new VehicleCatalogItem("banshee", "Bravado Banshee", 80000, false, L("Super coupe", "Super coupe")),
-                new VehicleCatalogItem("cognoscenti", "Enus Cognoscenti", 90000, false, L("Limusina ejecutiva", "Executive saloon")),
-                new VehicleCatalogItem("infernus", "Pegassi Infernus", 100000, false, L("Superdeportivo V12", "V12 supercar")),
-                new VehicleCatalogItem("turismo", "Grotti Turismo", 110000, false, L("Superdeportivo italiano", "Italian supercar")),
-                new VehicleCatalogItem("supergt", "Dewbauchee SuperGT", 110000, false, L("Gran Turismo", "Grand Tourer"))
+                new VehicleCatalogItem("oracle", "Ubermacht Oracle", 26000, false, L("Sedan ejecutivo deportivo (4 plazas)", "Sport executive sedan (4-seat)")),
+                new VehicleCatalogItem("nrg900", "Shitzu NRG 900", 28000, true, L("Supermoto de carreras (2 plazas)", "Racing superbike (2-seat)")),
+                new VehicleCatalogItem("feltzer", "Benefactor Feltzer", 31000, false, L("Roadster aleman (2 plazas)", "German roadster (2-seat)")),
+                new VehicleCatalogItem("pmp600", "Schyster PMP 600", 34000, false, L("Sedan pesado de lujo (4 plazas)", "Heavy luxury sedan (4-seat)")),
+                new VehicleCatalogItem("rebla", "Ubermacht Rebla", 36000, false, L("SUV urbano de lujo (4 plazas)", "Luxury urban SUV (4-seat)")),
+                new VehicleCatalogItem("stretch", "Dundreary Stretch", 40000, false, L("Limusina ejecutiva (4 plazas)", "Executive limousine (4-seat)")),
+                new VehicleCatalogItem("cavalcade", "Albany Cavalcade", 44000, false, L("SUV de lujo VIP (4 plazas)", "VIP luxury SUV (4-seat)")),
+                new VehicleCatalogItem("huntley", "Vapid Huntley Sport", 48000, false, L("SUV deportivo 4x4 (4 plazas)", "Sport luxury SUV (4-seat)")),
+                new VehicleCatalogItem("coquette", "Invetero Coquette", 54000, false, L("Deportivo V8 (2 plazas)", "V8 sports car (2-seat)")),
+                new VehicleCatalogItem("comet", "Pfister Comet", 66000, false, L("Deportivo aleman (2 plazas)", "German sports car (2-seat)")),
+                new VehicleCatalogItem("banshee", "Bravado Banshee", 78000, false, L("Super coupe V10 (2 plazas)", "V10 super coupe (2-seat)")),
+                new VehicleCatalogItem("cognoscenti", "Enus Cognoscenti", 88000, false, L("Berlina presidencial (4 plazas)", "Presidential saloon (4-seat)")),
+                new VehicleCatalogItem("supergt", "Dewbauchee SuperGT", 98000, false, L("Gran Turismo britanico (2 plazas)", "British Grand Tourer (2-seat)"))
             };
 
+            // Alderney: endgame — choppers, rally turbo, tacticos y superdeportivos elite ($32,000 - $135,000)
             fixerVehicleCatalog["Alderney"] = new List<VehicleCatalogItem> {
-                new VehicleCatalogItem("dukes", "Imponte Dukes", 22000, false, L("Muscle clasico", "Classic muscle")),
-                new VehicleCatalogItem("sultanrs", "Karin Sultan RS", 38000, false, L("Rally turbo", "Turbo rally car")),
-                new VehicleCatalogItem("patriot", "Mammoth Patriot", 50000, false, L("Todoterreno tactico", "Tactical SUV")),
-                new VehicleCatalogItem("comet", "Pfister Comet", 60000, false, L("Deportivo aleman", "German sports car")),
-                new VehicleCatalogItem("banshee", "Bravado Banshee", 80000, false, L("Super coupe", "Super coupe")),
-                new VehicleCatalogItem("infernus", "Pegassi Infernus", 100000, false, L("Superdeportivo V12", "V12 supercar")),
-                new VehicleCatalogItem("turismo", "Grotti Turismo", 110000, false, L("Superdeportivo italiano", "Italian supercar"))
+                new VehicleCatalogItem("zombieb", "Western Zombie", 32000, true, L("Chopper personalizada (2 plazas)", "Custom chopper (2-seat)")),
+                new VehicleCatalogItem("hellfury", "Western Hellfury", 35000, true, L("Moto custom de banda (2 plazas)", "Gang custom bike (2-seat)")),
+                new VehicleCatalogItem("pres", "Albany Presidente", 38000, false, L("Sedan deportivo mafia (4 plazas)", "Mafia sport sedan (4-seat)")),
+                new VehicleCatalogItem("stalion", "Classique Stallion", 40000, false, L("Muscle clasico restaurado (2 plazas)", "Restored classic muscle (2-seat)")),
+                new VehicleCatalogItem("sultanrs", "Karin Sultan RS", 46000, false, L("Rally turbo competicion (2 plazas)", "Turbo rally car (2-seat)")),
+                new VehicleCatalogItem("fxt", "Albany Cavalcade FXT", 52000, false, L("Pick-up SUV de lujo (4 plazas)", "Luxury SUT pickup (4-seat)")),
+                new VehicleCatalogItem("patriot", "Mammoth Patriot", 58000, false, L("Todoterreno tactico (4 plazas)", "Tactical 4x4 SUV (4-seat)")),
+                new VehicleCatalogItem("comet", "Pfister Comet", 66000, false, L("Deportivo aleman (2 plazas)", "German sports car (2-seat)")),
+                new VehicleCatalogItem("banshee", "Bravado Banshee", 78000, false, L("Super coupe V10 (2 plazas)", "V10 super coupe (2-seat)")),
+                new VehicleCatalogItem("cognoscenti", "Enus Cognoscenti", 88000, false, L("Berlina presidencial (4 plazas)", "Presidential saloon (4-seat)")),
+                new VehicleCatalogItem("supergt", "Dewbauchee SuperGT", 98000, false, L("Gran Turismo britanico (2 plazas)", "British Grand Tourer (2-seat)")),
+                new VehicleCatalogItem("turismo", "Grotti Turismo", 115000, false, L("Superdeportivo italiano (2 plazas)", "Italian supercar (2-seat)")),
+                new VehicleCatalogItem("infernus", "Pegassi Infernus", 135000, false, L("Hiperdeportivo V12 (2 plazas)", "V12 hypercar (2-seat)"))
             };
         }
 
@@ -155,13 +183,14 @@ namespace PaidBodyguardsMod {
         private int CalculateVehicleRepairCost(Vehicle veh, int knownBaseValue, bool isDestroyed) {
             int baseVal = GetVehicleMarketValue(veh, knownBaseValue);
             if (isDestroyed) {
-                return Math.Max(300, (int)Math.Round(baseVal * (destroyedRecoveryPct / 100.0)));
+                return Math.Max(150, (int)Math.Round(baseVal * (destroyedRecoveryPct / 100.0)));
             }
             float dmg = GetVehicleDamageRatio(veh);
             if (dmg < 0.02f) return 0;
             int raw = (int)Math.Round(baseVal * (0.012 + 0.068 * dmg));
-            int maxCap = Math.Max(250, (int)Math.Round(baseVal * 0.09));
-            return ClampInt(raw, 120, maxCap);
+            int maxCap = Math.Max(150, (int)Math.Round(baseVal * 0.09));
+            int minFee = Math.Min(120, Math.Max(50, (int)Math.Round(baseVal * 0.03)));
+            return ClampInt(raw, minFee, maxCap);
         }
 
         private bool CanDoMechanic(GuardContact c) {
@@ -241,15 +270,31 @@ namespace PaidBodyguardsMod {
                 personalVehicleBlip = null;
                 return;
             }
+            bool playerInside = false;
+            try { playerInside = Player.Character.isInVehicle(v); } catch { }
+            if (playerInside) {
+                // Mientras Niko conduce su propio coche, ocultar el blip para no tapar la flecha del jugador (estilo GTA V).
+                if (personalVehicleBlip != null) {
+                    SafeDeleteBlip(personalVehicleBlip);
+                    personalVehicleBlip = null;
+                }
+                return;
+            }
             try {
-                if (personalVehicleBlip != null && personalVehicleBlip.Exists()) return;
-                personalVehicleBlip = v.AttachBlip();
+                Vector3 vPos = v.Position;
                 if (personalVehicleBlip != null && personalVehicleBlip.Exists()) {
-                    personalVehicleBlip.Icon = BlipIcon.Misc_Destination;
-                    personalVehicleBlip.Color = BlipColor.Yellow;
-                    personalVehicleBlip.Scale = 0.85f;
+                    if (personalVehicleBlip.Position.DistanceTo(vPos) > 3.0f) {
+                        personalVehicleBlip.Position = vPos;
+                    }
+                    return;
+                }
+                // Usar Blip.AddBlip (ADD_BLIP_FOR_COORD) igual que los Reclutadores para garantizar que GTA IV dibuje el sprite Building_Garage.
+                personalVehicleBlip = Blip.AddBlip(vPos);
+                if (personalVehicleBlip != null && personalVehicleBlip.Exists()) {
+                    personalVehicleBlip.Icon = BlipIcon.Building_Garage;
                     personalVehicleBlip.Display = BlipDisplay.ArrowAndMap;
                     personalVehicleBlip.ShowOnlyWhenNear = false;
+                    personalVehicleBlip.Friendly = true;
                     string label = string.IsNullOrEmpty(personalVehicle.DisplayName) ? L("Mi Vehiculo", "My Vehicle") : personalVehicle.DisplayName;
                     SafeSetBlipName(personalVehicleBlip, label);
                 }
@@ -303,6 +348,14 @@ namespace PaidBodyguardsMod {
 
             Player.Money -= netCost;
 
+            bool hadPrevUnloadedParked = (personalVehicle != null && personalVehicle.HasVehicle && !personalVehicle.IsDestroyed
+                && personalVehicle.HasLastParkedPos && !Exists(activePersonalVehicle));
+            string prevModelName = hadPrevUnloadedParked ? personalVehicle.ModelName : "";
+            int prevColor1 = hadPrevUnloadedParked ? personalVehicle.Color1Index : -1;
+            float prevParkX = hadPrevUnloadedParked ? personalVehicle.LastParkedX : 0.0f;
+            float prevParkY = hadPrevUnloadedParked ? personalVehicle.LastParkedY : 0.0f;
+            float prevParkZ = hadPrevUnloadedParked ? personalVehicle.LastParkedZ : 0.0f;
+
             // Eliminar instancia fisica anterior si existia (regla de vehiculo unico).
             SafeDeleteBlip(personalVehicleBlip);
             personalVehicleBlip = null;
@@ -332,6 +385,14 @@ namespace PaidBodyguardsMod {
             personalVehicle.IsDestroyed = false;
             personalVehicle.EngineHealth = 1000.0f;
             personalVehicle.BodyHealth = 1000;
+            if (hadPrevUnloadedParked && !string.IsNullOrEmpty(prevModelName)) {
+                personalVehicle.PendingDuplicateCleanup = true;
+                personalVehicle.CleanupModelName = prevModelName;
+                personalVehicle.CleanupColor1Index = prevColor1;
+                personalVehicle.CleanupPosX = prevParkX;
+                personalVehicle.CleanupPosY = prevParkY;
+                personalVehicle.CleanupPosZ = prevParkZ;
+            }
 
             CloseMenu();
 
@@ -378,6 +439,11 @@ namespace PaidBodyguardsMod {
             Vector3 playerPos = Vector3.Zero;
             try { playerPos = Player.Character.Position; } catch { return; }
 
+            // Antes de spawnear una entrega nueva, verificar si el coche guardado por GTA IV ya esta aparcado cerca (evita duplicados en pisos francos).
+            if (!fromPurchase && !Exists(activePersonalVehicle)) {
+                TryAdoptSavedPersonalVehicle(playerPos, 85.0f);
+            }
+
             if (!fromPurchase && Exists(activePersonalVehicle)) {
                 float d = 999f;
                 try { d = activePersonalVehicle.Position.DistanceTo(playerPos); } catch { }
@@ -396,13 +462,24 @@ namespace PaidBodyguardsMod {
                         activePersonalVehicle = null;
                     }
                 } catch { }
+            } else if (!fromPurchase && personalVehicle.HasLastParkedPos) {
+                // Si el jugador pide su coche desde lejos tras recargar partida, limpiar la posicion aparcada anterior
+                // y programar limpieza de cualquier copia vieja en la plaza del piso franco para evitar duplicados.
+                personalVehicle.PendingDuplicateCleanup = true;
+                personalVehicle.CleanupModelName = personalVehicle.ModelName;
+                personalVehicle.CleanupColor1Index = personalVehicle.Color1Index;
+                personalVehicle.CleanupPosX = personalVehicle.LastParkedX;
+                personalVehicle.CleanupPosY = personalVehicle.LastParkedY;
+                personalVehicle.CleanupPosZ = personalVehicle.LastParkedZ;
+                personalVehicle.HasLastParkedPos = false;
             }
 
             Vector3 spawnPos;
             float spawnHeading;
-            if (!TryFindOpenRoadNode(playerPos, 35.0f, 95.0f, true, out spawnPos, out spawnHeading)) {
+            if (!TryFindOpenRoadNodeFacingTarget(playerPos, 35.0f, 95.0f, true, playerPos, out spawnPos, out spawnHeading)) {
                 spawnPos = World.GetNextPositionOnStreet(playerPos.Around(40.0f));
-                spawnHeading = 0.0f;
+                spawnHeading = ComputeHeadingFromDelta(playerPos.X - spawnPos.X, playerPos.Y - spawnPos.Y);
+                if (spawnHeading < 0.0f) spawnHeading += 360.0f;
             }
             if (spawnPos == Vector3.Zero) {
                 ShowMessage(L("No se encontro una calle despejada cercana para entregar tu vehiculo.", "No clear street found nearby to deliver your vehicle."), 3000);
@@ -466,9 +543,9 @@ namespace PaidBodyguardsMod {
                 try {
                     GTA.Native.Function.Call(
                         "TASK_CAR_MISSION_COORS_TARGET_NOT_AGAINST_TRAFFIC",
-                        driver, veh, dropPos.X, dropPos.Y, dropPos.Z, 4, 17.0f, 2, 7, 10);
+                        driver, veh, dropPos.X, dropPos.Y, dropPos.Z, 4, 24.0f, 2, 7, 10);
                 } catch {
-                    try { driver.Task.DriveTo(veh, dropPos, 17.0f, true); } catch { }
+                    try { driver.Task.DriveTo(veh, dropPos, 24.0f, true); } catch { }
                 }
 
                 PersonalVehicleDelivery del = new PersonalVehicleDelivery();
@@ -483,8 +560,8 @@ namespace PaidBodyguardsMod {
                 try {
                     del.Blip = veh.AttachBlip();
                     if (del.Blip != null && del.Blip.Exists()) {
-                        del.Blip.Color = BlipColor.Yellow;
-                        del.Blip.Scale = 0.85f;
+                        del.Blip.Icon = BlipIcon.Building_Garage;
+                        del.Blip.Friendly = true;
                         SafeSetBlipName(del.Blip, personalVehicle.DisplayName);
                     }
                 } catch { }
@@ -620,16 +697,235 @@ namespace PaidBodyguardsMod {
             }
         }
 
+        private bool IsSameVehicle(Vehicle a, Vehicle b) {
+            if (a == null || b == null) return false;
+            try { if (object.ReferenceEquals(a, b)) return true; } catch { }
+            try { if (a.Equals(b)) return true; } catch { }
+            try {
+                int ha = a.GetHashCode();
+                int hb = b.GetHashCode();
+                if (ha != 0 && hb != 0 && ha == hb) return true;
+            } catch { }
+            return false;
+        }
+
+        private bool DoesVehicleMatchPersonalRecord(Vehicle v, string modelName, int expectedColor1, bool requireColorMatch) {
+            if (!Exists(v) || string.IsNullOrEmpty(modelName)) return false;
+            try { if (!v.isAlive) return false; } catch { return false; }
+            if (IsSameVehicle(v, activePersonalVehicle)) return false;
+            if (IsSameVehicle(v, repairTargetVehicle)) return false;
+            if (activeVehicleDelivery != null && IsSameVehicle(v, activeVehicleDelivery.Vehicle)) return false;
+            if (activeContract != null) {
+                if (IsSameVehicle(v, activeContract.TargetVehicle) || IsSameVehicle(v, activeContract.EscortVehicle)) return false;
+                for (int i = 0; i < activeContract.PropVehicles.Count; i++) {
+                    if (IsSameVehicle(v, activeContract.PropVehicles[i])) return false;
+                }
+                for (int i = 0; i < activeContract.PursuitVehicles.Count; i++) {
+                    if (IsSameVehicle(v, activeContract.PursuitVehicles[i])) return false;
+                }
+                for (int i = 0; i < activeContract.ConvoyEscortVehicles.Count; i++) {
+                    if (IsSameVehicle(v, activeContract.ConvoyEscortVehicles[i])) return false;
+                }
+            }
+            for (int i = 0; i < activeGuards.Count; i++) {
+                if (IsSameVehicle(v, activeGuards[i].EscortVehicle)) return false;
+            }
+
+            try {
+                Model targetModel = new Model(modelName);
+                if (!targetModel.isValid || v.Model != targetModel) return false;
+            } catch { return false; }
+
+            // Nunca tocar ni adoptar un coche que este conduciendo un NPC de trafico.
+            try {
+                Ped drv = v.GetPedOnSeat(VehicleSeat.Driver);
+                if (Exists(drv) && drv != Player.Character) return false;
+            } catch { }
+
+            if (requireColorMatch && expectedColor1 >= 0) {
+                try {
+                    int c1 = v.Color.Index;
+                    if (c1 >= 0 && c1 != expectedColor1) return false;
+                } catch { }
+            }
+            return true;
+        }
+
+        private bool TryAdoptSavedPersonalVehicle(Vector3 playerPos, float maxSearchRadius) {
+            if (personalVehicle == null || !personalVehicle.HasVehicle || personalVehicle.IsDestroyed) return false;
+            if (activeVehicleDelivery != null || Exists(activePersonalVehicle)) return false;
+
+            Vehicle best = null;
+            float bestDist = 9999f;
+
+            // 1) Busqueda precisa en la ultima posicion guardada (plaza de aparcamiento del piso franco).
+            if (personalVehicle.HasLastParkedPos) {
+                Vector3 savedPos = new Vector3(personalVehicle.LastParkedX, personalVehicle.LastParkedY, personalVehicle.LastParkedZ);
+                if (playerPos.DistanceTo(savedPos) <= Math.Max(maxSearchRadius, 85.0f)) {
+                    try {
+                        Vehicle[] nearSaved = World.GetVehicles(savedPos, 18.0f);
+                        if (nearSaved != null) {
+                            for (int i = 0; i < nearSaved.Length; i++) {
+                                Vehicle cand = nearSaved[i];
+                                if (!DoesVehicleMatchPersonalRecord(cand, personalVehicle.ModelName, personalVehicle.Color1Index, true)) continue;
+                                float d = cand.Position.DistanceTo(savedPos);
+                                if (d < bestDist) {
+                                    bestDist = d;
+                                    best = cand;
+                                }
+                            }
+                        }
+                    } catch { }
+                }
+            }
+
+            // 2) Respaldo para partidas antiguas (sin LastParkedPos aun): si Niko se sube a su coche aparcado del mismo modelo y color.
+            if (!Exists(best) && !personalVehicle.HasLastParkedPos) {
+                try {
+                    if (Player.Character.isInVehicle()) {
+                        Vehicle cur = Player.Character.CurrentVehicle;
+                        if (DoesVehicleMatchPersonalRecord(cur, personalVehicle.ModelName, personalVehicle.Color1Index, true)) {
+                            best = cur;
+                        }
+                    }
+                } catch { }
+            }
+
+            if (!Exists(best)) return false;
+
+            activePersonalVehicle = best;
+            try {
+                activePersonalVehicle.isRequiredForMission = true;
+                activePersonalVehicle.PreviouslyOwnedByPlayer = true;
+                activePersonalVehicle.DoorLock = DoorLock.None;
+                Vector3 bp = activePersonalVehicle.Position;
+                personalVehicle.HasLastParkedPos = true;
+                personalVehicle.LastParkedX = bp.X;
+                personalVehicle.LastParkedY = bp.Y;
+                personalVehicle.LastParkedZ = bp.Z;
+            } catch { }
+            personalVehicle.PendingDuplicateCleanup = false;
+            EnsurePersonalVehicleBlip(activePersonalVehicle);
+            return true;
+        }
+
+        private void TryCleanupPendingParkedDuplicate(Vector3 playerPos) {
+            if (personalVehicle == null || !personalVehicle.PendingDuplicateCleanup) return;
+            if (repairStage != RepairStage.None) return;
+            if (string.IsNullOrEmpty(personalVehicle.CleanupModelName)) {
+                personalVehicle.PendingDuplicateCleanup = false;
+                return;
+            }
+
+            Vector3 cleanPos = new Vector3(personalVehicle.CleanupPosX, personalVehicle.CleanupPosY, personalVehicle.CleanupPosZ);
+            float distToSpot = playerPos.DistanceTo(cleanPos);
+            if (distToSpot > 60.0f) return;
+
+            bool deletedAny = false;
+            try {
+                Vehicle[] nearSpot = World.GetVehicles(cleanPos, 16.0f);
+                if (nearSpot != null) {
+                    for (int i = 0; i < nearSpot.Length; i++) {
+                        Vehicle cand = nearSpot[i];
+                        if (!DoesVehicleMatchPersonalRecord(cand, personalVehicle.CleanupModelName, personalVehicle.CleanupColor1Index, true)) continue;
+                        bool playerInCand = false;
+                        try { playerInCand = Player.Character.isInVehicle(cand); } catch { }
+                        if (playerInCand) continue;
+                        try {
+                            cand.isRequiredForMission = false;
+                            cand.Delete();
+                            deletedAny = true;
+                        } catch { }
+                    }
+                }
+            } catch { }
+
+            // Si ya borramos la copia vieja o ya estamos encima de la plaza (<= 22m) y no habia ningun duplicado, limpiar bandera.
+            if (deletedAny || distToSpot <= 22.0f) {
+                personalVehicle.PendingDuplicateCleanup = false;
+            }
+        }
+
+        private bool TryRestoreParkedPersonalVehicle(Vector3 playerPos) {
+            if (personalVehicle == null || !personalVehicle.HasVehicle || personalVehicle.IsDestroyed || !personalVehicle.HasLastParkedPos) return false;
+            if (activeVehicleDelivery != null || Exists(activePersonalVehicle)) return false;
+
+            Vector3 savedPos = new Vector3(personalVehicle.LastParkedX, personalVehicle.LastParkedY, personalVehicle.LastParkedZ);
+            if (playerPos.DistanceTo(savedPos) > 75.0f) return false;
+
+            // Verificar que el suelo en el aparcamiento ya tenga colision cargada.
+            float gz = -999.0f;
+            try { gz = World.GetGroundZ(new Vector3(savedPos.X, savedPos.Y, savedPos.Z + 2.0f)); } catch { }
+            if (gz <= -50.0f) return false;
+
+            Vector3 spawnPos = new Vector3(savedPos.X, savedPos.Y, gz + 0.25f);
+            float spawnHeading = personalVehicle.LastParkedHeading;
+
+            // Si otro vehiculo ya ocupa exactamente la plaza, desplazar suavemente al punto libre cercano sin encimarlos.
+            try {
+                Vehicle blocking = World.GetClosestVehicle(spawnPos, 3.2f);
+                if (Exists(blocking)) {
+                    Vector3 altPos;
+                    float altHeading;
+                    if (TryFindOpenRoadNode(spawnPos, 4.0f, 18.0f, true, out altPos, out altHeading)) {
+                        spawnPos = new Vector3(altPos.X, altPos.Y, altPos.Z + 0.25f);
+                        spawnHeading = altHeading;
+                    } else {
+                        return false;
+                    }
+                }
+            } catch { }
+
+            try {
+                Model vehModel = new Model(personalVehicle.ModelName);
+                if (!vehModel.isValid) return false;
+                Vehicle v = World.CreateVehicle(vehModel, spawnPos);
+                if (!Exists(v)) return false;
+                v.Heading = spawnHeading;
+                try { GTA.Native.Function.Call("SET_CAR_ON_GROUND_PROPERLY", v); } catch { }
+                ApplyPersonalVehicleColors(v, personalVehicle);
+                try {
+                    v.EngineHealth = ClampFloat(personalVehicle.EngineHealth, 350.0f, 1000.0f);
+                    v.Health = ClampInt(personalVehicle.BodyHealth, 350, 1000);
+                } catch { }
+                v.isRequiredForMission = true;
+                v.PreviouslyOwnedByPlayer = true;
+                v.DoorLock = DoorLock.None;
+
+                activePersonalVehicle = v;
+                personalVehicle.PendingDuplicateCleanup = false;
+                EnsurePersonalVehicleBlip(activePersonalVehicle);
+                return true;
+            } catch {
+                return false;
+            }
+        }
+
         private void UpdatePersonalVehicleState(double deltaMs) {
             if (personalVehicle == null || !personalVehicle.HasVehicle) return;
             personalVehScanMs += deltaMs;
             if (personalVehScanMs < 500.0) return;
             personalVehScanMs = 0.0;
 
+            Vector3 playerPos = Vector3.Zero;
+            try { playerPos = Player.Character.Position; } catch { }
+
+            // Limpiar copia duplicada pendiente en piso franco si Niko vuelve a pasar por alli.
+            if (personalVehicle.PendingDuplicateCleanup && playerPos != Vector3.Zero) {
+                TryCleanupPendingParkedDuplicate(playerPos);
+            }
+
             if (!Exists(activePersonalVehicle)) {
                 SafeDeleteBlip(personalVehicleBlip);
                 personalVehicleBlip = null;
                 activePersonalVehicle = null;
+                // Al recargar partida: primero adoptar si ya existe en el mundo; si GTA IV no lo guardo por ser coche de script,
+                // restaurarlo exactamente donde quedo aparcado al acercarse (cero duplicados).
+                if (!personalVehicle.IsDestroyed && activeVehicleDelivery == null && playerPos != Vector3.Zero) {
+                    if (!TryAdoptSavedPersonalVehicle(playerPos, 75.0f)) {
+                        TryRestoreParkedPersonalVehicle(playerPos);
+                    }
+                }
                 return;
             }
 
@@ -650,6 +946,7 @@ namespace PaidBodyguardsMod {
                 personalVehicle.IsDestroyed = true;
                 personalVehicle.EngineHealth = 0.0f;
                 personalVehicle.BodyHealth = 0;
+                personalVehicle.HasLastParkedPos = false;
                 SafeDeleteBlip(personalVehicleBlip);
                 personalVehicleBlip = null;
                 try { activePersonalVehicle.isRequiredForMission = false; } catch { }
@@ -661,7 +958,16 @@ namespace PaidBodyguardsMod {
             try {
                 personalVehicle.EngineHealth = ClampFloat(activePersonalVehicle.EngineHealth, 0.0f, 1000.0f);
                 personalVehicle.BodyHealth = ClampInt(activePersonalVehicle.Health, 0, 1000);
+                Vector3 vPos = activePersonalVehicle.Position;
+                personalVehicle.HasLastParkedPos = true;
+                personalVehicle.LastParkedX = vPos.X;
+                personalVehicle.LastParkedY = vPos.Y;
+                personalVehicle.LastParkedZ = vPos.Z;
+                personalVehicle.LastParkedHeading = activePersonalVehicle.Heading;
+                int curC1 = activePersonalVehicle.Color.Index;
+                if (curC1 >= 0) personalVehicle.Color1Index = curC1;
             } catch { }
+            EnsurePersonalVehicleBlip(activePersonalVehicle);
         }
 
         private void RecoverDestroyedPersonalVehicle() {
@@ -673,6 +979,7 @@ namespace PaidBodyguardsMod {
             personalVehicle.IsDestroyed = false;
             personalVehicle.EngineHealth = 1000.0f;
             personalVehicle.BodyHealth = 1000;
+            personalVehicle.HasLastParkedPos = false;
 
             if (Exists(activePersonalVehicle)) {
                 try {
@@ -758,6 +1065,10 @@ namespace PaidBodyguardsMod {
             repairIsExternal = false;
             repairGuard = mech;
             repairTargetVehicle = targetVeh;
+            repairTargetLockedByUs = !IsSameVehicle(targetVeh, activePersonalVehicle);
+            if (repairTargetLockedByUs) {
+                try { targetVeh.isRequiredForMission = true; } catch { }
+            }
             repairConsumeKit = useKit;
             repairPendingCost = partsCost;
             repairStageElapsedMs = 0.0;
@@ -813,9 +1124,10 @@ namespace PaidBodyguardsMod {
 
             Vector3 spawnPos;
             float spawnH;
-            if (!TryFindOpenRoadNode(vPos, 32.0f, 85.0f, true, out spawnPos, out spawnH)) {
+            if (!TryFindOpenRoadNodeFacingTarget(vPos, 32.0f, 85.0f, true, vPos, out spawnPos, out spawnH)) {
                 spawnPos = World.GetNextPositionOnStreet(vPos.Around(35.0f));
-                spawnH = 0.0f;
+                spawnH = ComputeHeadingFromDelta(vPos.X - spawnPos.X, vPos.Y - spawnPos.Y);
+                if (spawnH < 0.0f) spawnH += 360.0f;
             }
             if (spawnPos == Vector3.Zero) {
                 ShowMessage(L("No se encontro carretera cercana para la furgoneta del Mecanico.", "No nearby road found for the Mechanic van."), 2800);
@@ -854,15 +1166,19 @@ namespace PaidBodyguardsMod {
                 try {
                     GTA.Native.Function.Call(
                         "TASK_CAR_MISSION_COORS_TARGET_NOT_AGAINST_TRAFFIC",
-                        mechPed, van, stopPos.X, stopPos.Y, stopPos.Z, 4, 16.0f, 2, 8, 10);
+                        mechPed, van, stopPos.X, stopPos.Y, stopPos.Z, 4, 23.0f, 2, 8, 10);
                 } catch {
-                    try { mechPed.Task.DriveTo(van, stopPos, 16.0f, true); } catch { }
+                    try { mechPed.Task.DriveTo(van, stopPos, 23.0f, true); } catch { }
                 }
 
                 repairIsExternal = true;
                 repairExternalPed = mechPed;
                 repairExternalVan = van;
                 repairTargetVehicle = targetVeh;
+                repairTargetLockedByUs = !IsSameVehicle(targetVeh, activePersonalVehicle);
+                if (repairTargetLockedByUs) {
+                    try { targetVeh.isRequiredForMission = true; } catch { }
+                }
                 repairPendingCost = cost;
                 repairConsumeKit = false;
                 repairStageElapsedMs = 0.0;
@@ -887,11 +1203,44 @@ namespace PaidBodyguardsMod {
         private Vector3 ComputeHoodRepairPosition(Vehicle v) {
             try {
                 if (IsBikeVehicle(v)) {
-                    return v.GetOffsetPosition(new Vector3(1.25f, 0.1f, 0.0f));
+                    return v.GetOffsetPosition(new Vector3(1.15f, 0.1f, 0.0f));
                 }
-                return v.GetOffsetPosition(new Vector3(0.0f, 2.55f, 0.0f));
+                float frontDist = 2.45f;
+                try {
+                    Vector3 dims = v.Model.GetDimensions();
+                    if (dims.Y > 1.5f) {
+                        frontDist = ClampFloat((dims.Y * 0.5f) + 0.55f, 2.05f, 3.35f);
+                    }
+                } catch { }
+                Vector3 hoodPt = v.GetOffsetPosition(new Vector3(0.0f, frontDist, 0.0f));
+                try {
+                    float gz = World.GetGroundZ(new Vector3(hoodPt.X, hoodPt.Y, hoodPt.Z + 1.5f));
+                    if (gz > -50.0f && Math.Abs(gz - hoodPt.Z) <= 2.0f) hoodPt.Z = gz + 0.1f;
+                } catch { }
+                return hoodPt;
             } catch {
                 return v.Position;
+            }
+        }
+
+        private bool IsPedDirectlyInFrontOfHood(Ped p, Vehicle v, Vector3 hoodPos) {
+            if (!Exists(p) || !Exists(v)) return false;
+            try {
+                if (IsBikeVehicle(v)) return p.Position.DistanceTo(hoodPos) <= 1.15f;
+                Vector3 pPos = p.Position;
+                if (pPos.DistanceTo(hoodPos) > 0.85f) return false;
+                Vector3 vPos = v.Position;
+                double rad = v.Heading * (Math.PI / 180.0);
+                float fwdX = -(float)Math.Sin(rad);
+                float fwdY = (float)Math.Cos(rad);
+                float dx = pPos.X - vPos.X;
+                float dy = pPos.Y - vPos.Y;
+                float len = (float)Math.Sqrt(dx * dx + dy * dy);
+                if (len < 0.5f) return false;
+                float dot = (dx * fwdX + dy * fwdY) / len;
+                return dot >= 0.85f;
+            } catch {
+                return false;
             }
         }
 
@@ -899,85 +1248,77 @@ namespace PaidBodyguardsMod {
             repairStage = RepairStage.ApproachingHood;
             repairStageElapsedMs = 0.0;
             repairHoodPos = ComputeHoodRepairPosition(targetVeh);
+            try { GTA.Native.Function.Call("REQUEST_ANIMS", "amb@default"); } catch { }
+            if (repairAnimSetName.Length > 0 && !string.Equals(repairAnimSetName, "amb@default", StringComparison.OrdinalIgnoreCase)) {
+                try { GTA.Native.Function.Call("REQUEST_ANIMS", repairAnimSetName); } catch { }
+            }
             try {
                 mechPed.Task.ClearAll();
                 mechPed.Task.RunTo(repairHoodPos, true);
             } catch { }
         }
 
-        private void AttachMechanicSpanner(Ped p) {
-            RemoveMechanicSpanner();
-            if (!Exists(p)) return;
-            try {
-                Model sp = new Model("AMB_SPANNER");
-                if (!sp.isValid) return;
-                repairSpannerProp = World.CreateObject(sp, p.Position);
-                if (repairSpannerProp != null && repairSpannerProp.Exists()) {
-                    repairSpannerProp.AttachToPed(p, Bone.RightHand, new Vector3(0.06f, 0.02f, -0.02f), new Vector3(0.0f, 0.0f, 0.0f));
-                }
-            } catch {
-                RemoveMechanicSpanner();
-            }
-        }
-
-        private void RemoveMechanicSpanner() {
-            if (repairSpannerProp != null) {
-                try { if (repairSpannerProp.Exists()) repairSpannerProp.Delete(); } catch { }
-                repairSpannerProp = null;
-            }
-        }
-
         private void BeginWorkingOnEngine(Ped mechPed, Vehicle targetVeh) {
             repairStage = RepairStage.WorkingEngine;
             repairStageElapsedMs = 0.0;
+            repairHoodPos = ComputeHoodRepairPosition(targetVeh);
 
             try {
                 mechPed.Task.ClearAll();
                 mechPed.Weapons.Select(Weapon.Unarmed);
+                // Asegurar que quede exactamente centrado delante del capo (nunca a un costado).
+                if (!IsBikeVehicle(targetVeh) && !IsPedDirectlyInFrontOfHood(mechPed, targetVeh, repairHoodPos)) {
+                    mechPed.Position = repairHoodPos;
+                }
                 Vector3 toCar = targetVeh.Position - mechPed.Position;
                 mechPed.Heading = ComputeHeadingFromDelta(toCar.X, toCar.Y);
             } catch { }
 
             if (!IsBikeVehicle(targetVeh)) {
-                try { targetVeh.Door(VehicleDoor.Hood).Open(); } catch { }
+                try { GTA.Native.Function.Call("OPEN_CAR_DOOR", targetVeh, 4); } catch { }
             }
 
-            AttachMechanicSpanner(mechPed);
-
+            // 1) Escenario oficial de GTA IV (Ambient.dat): NPC revisando coche averiado frente al capo abierto.
+            bool scenarioStarted = false;
             try {
-                if (mechanicAnimSet == null && repairAnimSetName.Length > 0) {
-                    mechanicAnimSet = new AnimationSet(repairAnimSetName);
-                }
-                if (mechanicAnimSet != null && repairAnimClipName.Length > 0) {
-                    mechPed.Task.PlayAnimation(mechanicAnimSet, repairAnimClipName, 4.0f, AnimationFlags.Unknown05);
-                }
+                GTA.Native.Function.Call("TASK_START_SCENARIO_IN_PLACE", mechPed, "Vehicle_InspectingBrokenDownVehicle", 0);
+                scenarioStarted = true;
             } catch { }
 
+            // 2) Respaldo garantizado con el diccionario real amb@default / Boot_Default (Ambient.dat L180).
+            if (!scenarioStarted) {
+                PlayMechanicFallbackHoodAnim(mechPed);
+            }
+
             ShowMessage(L("Reparando motor y carroceria...", "Repairing engine & bodywork..."), (int)(repairDurationSec * 1000.0f));
+        }
+
+        private void PlayMechanicFallbackHoodAnim(Ped mechPed) {
+            if (!Exists(mechPed)) return;
+            try {
+                string setName = (repairAnimSetName.Length > 0) ? repairAnimSetName : "amb@default";
+                string clipName = (repairAnimClipName.Length > 0) ? repairAnimClipName : "Boot_Default";
+                GTA.Native.Function.Call("REQUEST_ANIMS", setName);
+                if (mechanicAnimSet == null) {
+                    mechanicAnimSet = new AnimationSet(setName);
+                }
+                if (mechanicAnimSet != null) {
+                    mechPed.Task.PlayAnimation(mechanicAnimSet, clipName, 4.0f, AnimationFlags.Unknown12 | AnimationFlags.Unknown06);
+                }
+            } catch { }
         }
 
         private void CompleteVehicleRepair(Vehicle v) {
             if (!Exists(v)) return;
             try {
-                v.Repair();
+                // FIX_CAR (v.Repair) en GTA IV repara de una sola vez motor, carroceria, ruedas, deposito y cierra el capo sin tocar indices de ruedas inexistentes.
+                GTA.Native.Function.Call("FIX_CAR", v);
                 v.EngineHealth = 1000.0f;
                 v.Health = 1000;
-                v.PetrolTankHealth = 1000.0f;
                 v.Wash();
-                VehicleWheel[] allWheels = new VehicleWheel[] {
-                    VehicleWheel.FrontLeft, VehicleWheel.FrontRight,
-                    VehicleWheel.CenterLeft, VehicleWheel.CenterRight,
-                    VehicleWheel.RearLeft, VehicleWheel.RearRight
-                };
-                for (int i = 0; i < allWheels.Length; i++) {
-                    try { v.FixTire(allWheels[i]); } catch { }
-                }
-                if (!IsBikeVehicle(v)) {
-                    v.Door(VehicleDoor.Hood).Close();
-                }
             } catch { }
 
-            if (v == activePersonalVehicle && personalVehicle != null && personalVehicle.HasVehicle) {
+            if (IsSameVehicle(v, activePersonalVehicle) && personalVehicle != null && personalVehicle.HasVehicle) {
                 personalVehicle.EngineHealth = 1000.0f;
                 personalVehicle.BodyHealth = 1000;
                 personalVehicle.IsDestroyed = false;
@@ -1015,8 +1356,11 @@ namespace PaidBodyguardsMod {
         }
 
         private void FinishEngineRepairWork(Ped mechPed) {
-            RemoveMechanicSpanner();
             CompleteVehicleRepair(repairTargetVehicle);
+            if (repairTargetLockedByUs && Exists(repairTargetVehicle) && !IsSameVehicle(repairTargetVehicle, activePersonalVehicle)) {
+                try { repairTargetVehicle.isRequiredForMission = false; } catch { }
+            }
+            repairTargetLockedByUs = false;
 
             if (repairIsExternal) {
                 if (repairPendingCost > 0) {
@@ -1122,18 +1466,27 @@ namespace PaidBodyguardsMod {
                 repairHoodPos = ComputeHoodRepairPosition(repairTargetVehicle);
                 float d = 999f;
                 try { d = mechPed.Position.DistanceTo(repairHoodPos); } catch { }
-                if (d <= 1.85f || repairStageElapsedMs >= 7000.0) {
-                    if (d > 2.4f) {
-                        try { mechPed.Position = repairHoodPos; } catch { }
-                    }
+                bool positionedInFront = IsPedDirectlyInFrontOfHood(mechPed, repairTargetVehicle, repairHoodPos);
+                if (positionedInFront || repairStageElapsedMs >= 8000.0) {
                     BeginWorkingOnEngine(mechPed, repairTargetVehicle);
-                } else if (((int)repairStageElapsedMs % 1500) < 300) {
-                    try { mechPed.Task.RunTo(repairHoodPos, true); } catch { }
+                } else if (((int)repairStageElapsedMs % 1200) < 300) {
+                    try {
+                        if (d <= 2.8f) mechPed.Task.GoTo(repairHoodPos);
+                        else mechPed.Task.RunTo(repairHoodPos, true);
+                    } catch { }
                 }
                 return;
             }
 
             if (repairStage == RepairStage.WorkingEngine) {
+                // Si el escenario no engancho en los primeros 500ms (p.ej. modelo ped especial), reproducir amb@default / Boot_Default.
+                if (repairStageElapsedMs >= 500.0 && repairStageElapsedMs < 850.0) {
+                    bool usingScen = false;
+                    try { usingScen = GTA.Native.Function.Call<bool>("IS_CHAR_USING_ANY_SCENARIO", mechPed); } catch { }
+                    if (!usingScen) {
+                        PlayMechanicFallbackHoodAnim(mechPed);
+                    }
+                }
                 if (repairStageElapsedMs >= repairDurationSec * 1000.0) {
                     FinishEngineRepairWork(mechPed);
                 }
@@ -1161,10 +1514,15 @@ namespace PaidBodyguardsMod {
         }
 
         private void CancelMechanicRepair() {
-            RemoveMechanicSpanner();
-            if (Exists(repairTargetVehicle) && !IsBikeVehicle(repairTargetVehicle)) {
-                try { repairTargetVehicle.Door(VehicleDoor.Hood).Close(); } catch { }
+            if (Exists(repairTargetVehicle)) {
+                if (!IsBikeVehicle(repairTargetVehicle)) {
+                    try { GTA.Native.Function.Call("SHUT_CAR_DOOR", repairTargetVehicle, 4); } catch { }
+                }
+                if (repairTargetLockedByUs && !IsSameVehicle(repairTargetVehicle, activePersonalVehicle)) {
+                    try { repairTargetVehicle.isRequiredForMission = false; } catch { }
+                }
             }
+            repairTargetLockedByUs = false;
             if (!repairIsExternal) {
                 RestoreGuardAfterRepair();
             } else {
@@ -1194,6 +1552,7 @@ namespace PaidBodyguardsMod {
             repairExternalVan = null;
             repairExternalBlip = null;
             repairTargetVehicle = null;
+            repairTargetLockedByUs = false;
             repairPendingCost = 0;
             repairConsumeKit = false;
             repairGuardWasInGroup = false;

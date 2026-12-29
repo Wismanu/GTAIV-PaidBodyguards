@@ -41,6 +41,12 @@ namespace PaidBodyguardsMod {
             Passive
         }
 
+        private enum ThreatLevel {
+            None = 0,
+            UnarmedAggressor = 1,
+            Lethal = 2
+        }
+
         private enum CombatStyleMode {
             Both,
             Ranged,
@@ -123,7 +129,8 @@ namespace PaidBodyguardsMod {
             WaitingPassengers = 3,
             Following = 4,
             Exiting = 5,
-            EnteringVehicle = 6
+            EnteringVehicle = 6,
+            Parking = 7
         }
 
         private class GuardEntry {
@@ -134,6 +141,8 @@ namespace PaidBodyguardsMod {
             public bool MeleeWeaponHidden;
             public bool MeleeTaskAssigned;
             public Ped MeleeTarget;
+            public double MeleeRetaskTimerMs;
+            public int MeleeLastHealth;
             public bool Downed;
             public double DownedRemainingMs;
             public double ReviveGraceMs;
@@ -167,6 +176,8 @@ namespace PaidBodyguardsMod {
             public double VehicleYieldMs;
             public double FriendlyFireCooldownMs;
             public double OutOfAmmoBanterMs;
+            public Weapon JustEmptiedWeapon;
+            public double JustEmptiedWeaponMs;
             public bool ScavengeActive;
             public Ped ScavengeTargetPed;
             public GTA.Object ScavengeTargetObject;
@@ -186,8 +197,15 @@ namespace PaidBodyguardsMod {
             public bool HudAlive;
             public int HudHealth;
             public int HudArmor;
+            public Vehicle HudVehicle;
             public Vector3 HudHeadOffset;
             public bool HudHeadValid;
+            public bool VehDisciplineLocked;
+            public bool HasIndividualTactic;
+            public TacticMode IndividualTactic;
+            public bool FollowFireLocked;
+            public double FollowFireLockMs;
+            public bool PassiveHolstered;
         }
 
         private class WeaponPack {
@@ -308,12 +326,16 @@ namespace PaidBodyguardsMod {
             public Blip TargetVehicleBlip = null;
             public string TargetVehicleLabel = "";
             public Vehicle EscortVehicle = null;
+            public List<Vehicle> ConvoyEscortVehicles = new List<Vehicle>();
             public Blip EscortVehicleBlip = null;
             public Vector3 DropoffPos = Vector3.Zero;
             public Blip DropoffBlip = null;
             public bool VehicleStolen = false;
             public bool TheftEventTriggered = false;
             public double TheftEventTimerMs = 0.0;
+            public double TheftEngineDeadMs = 0.0;
+            public bool VipSeekingCover = false;
+            public double VipCoverTimerMs = 0.0;
             public bool ConvoyStopped = false;
             public bool ConvoyTruckFleeing = false;
             public double ConvoyStuckMs = 0.0;
@@ -973,6 +995,17 @@ namespace PaidBodyguardsMod {
             public bool IsDestroyed;
             public float EngineHealth = 1000.0f;
             public int BodyHealth = 1000;
+            public bool HasLastParkedPos;
+            public float LastParkedX;
+            public float LastParkedY;
+            public float LastParkedZ;
+            public float LastParkedHeading;
+            public bool PendingDuplicateCleanup;
+            public string CleanupModelName = "";
+            public int CleanupColor1Index = -1;
+            public float CleanupPosX;
+            public float CleanupPosY;
+            public float CleanupPosZ;
         }
 
         private class VehicleCatalogItem {
