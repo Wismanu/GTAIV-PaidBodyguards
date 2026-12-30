@@ -120,6 +120,7 @@ namespace PaidBodyguardsMod {
         private List<MenuEntry> menuEntries = new List<MenuEntry>();
         private MenuEntry[] menuEntriesSnapshot = new MenuEntry[0];
         private string cachedMenuStatusLine = "";
+        private int cachedMenuPlayerMoney = 0;
         private double menuStatusRefreshMs = 0.0;
         private bool menuControlLocked = false;
 
@@ -130,7 +131,10 @@ namespace PaidBodyguardsMod {
         private int fixerSupplyGuardIndex = -1;
         private double fixerScanMs = 0.0;
         private Dictionary<GuardTier, SkinOption[]> tierSkins = new Dictionary<GuardTier, SkinOption[]>();
+        private Dictionary<GuardTier, List<SkinGroup>> tierSkinGroups = new Dictionary<GuardTier, List<SkinGroup>>();
         private Dictionary<GuardTier, int> selectedSkinIndexByTier = new Dictionary<GuardTier, int>();
+        private int fixerSelectedSkinGroupIndex = 0;
+        private Dictionary<string, int> selectedSkinIndexByGroup = new Dictionary<string, int>();
         private ActiveContract activeContract = null;
         private double contractScanMs = 0.0;
         private int contractDeliveryMinutes = 8;
@@ -309,15 +313,57 @@ namespace PaidBodyguardsMod {
         private int loyaltyDeltaRepair = 6;
         private AnimationSet mechanicAnimSet = null;
 
-        // Vehiculo personal unico + Mecanico (estado runtime)
-        private PersonalVehicleData personalVehicle = new PersonalVehicleData();
-        private Vehicle activePersonalVehicle = null;
-        private Blip personalVehicleBlip = null;
+        // Vehiculos personales (2 slots: 0 = Coche, 1 = Moto) + Mecanico (estado runtime)
+        private const int PersonalSlotCar = 0;
+        private const int PersonalSlotBike = 1;
+        private PersonalVehicleData[] personalVehicles = new PersonalVehicleData[] { new PersonalVehicleData(), new PersonalVehicleData() };
+        private Vehicle[] activePersonalVehicles = new Vehicle[2];
+        private Blip[] personalVehicleBlips = new Blip[2];
         private PersonalVehicleDelivery activeVehicleDelivery = null;
         private Dictionary<string, List<VehicleCatalogItem>> fixerVehicleCatalog = new Dictionary<string, List<VehicleCatalogItem>>();
         private Dictionary<string, int> handlingValuesByModel = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        private Dictionary<string, VehicleHandlingSpecs> handlingSpecsByModel = new Dictionary<string, VehicleHandlingSpecs>(StringComparer.OrdinalIgnoreCase);
         private List<VehicleColorOption> vehicleColorPalette = new List<VehicleColorOption>();
         private int selectedVehicleColorIndex = 0;
+        // Vista previa 3D en vivo (Showroom) en E > Vehiculos
+        private Dictionary<string, Vector3> customShowroomPosByZone = new Dictionary<string, Vector3>(StringComparer.OrdinalIgnoreCase);
+        private Dictionary<string, float> customShowroomCamAngleByZone = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+        private Camera showroomCamera = null;
+        private Vehicle showroomPreviewVehicle = null;
+        private Vector3 showroomSpotPos = Vector3.Zero;
+        private float showroomCamAngleRad = 0.0f;
+        private float showroomHeading = 215.0f;
+        private string showroomActiveModel = "";
+        private string showroomDesiredModel = "";
+        private int showroomLoadingModelHash = 0;
+        private string showroomLoadingModelName = "";
+        private double showroomLoadingElapsedMs = 0.0;
+        private double showroomSwitchDebounceMs = 0.0;
+        private List<int> showroomExtraPresets = new List<int>();
+        private List<string> showroomExtraPresetLabels = new List<string>();
+        private int showroomExtraPresetIndex = 0;
+        // Vista previa 3D en vivo de companeros (E > Contratar personal / Apariencia)
+        private Ped guardShowroomPed = null;
+        private string guardShowroomActiveModel = "";
+        private string guardShowroomDesiredModel = "";
+        private Weapon guardShowroomDesiredWeapon = Weapon.Unarmed;
+        private bool guardShowroomDesiredHelmet = false;
+        private Weapon guardShowroomActiveWeapon = Weapon.Unarmed;
+        private bool guardShowroomActiveHelmet = false;
+        private int guardShowroomLoadingHash = 0;
+        private string guardShowroomLoadingModelName = "";
+        private double guardShowroomLoadingElapsedMs = 0.0;
+        private double guardShowroomSwitchDebounceMs = 0.0;
+        private float guardShowroomHeading = 205.0f;
+        private List<string> guardShowroomVariantPresets = new List<string>();
+        private int guardShowroomVariantIndex = 0;
+        // Dialogo flotante del Mecanico externo al entregar vehiculo
+        private Ped externalDeliveryTalkPed = null;
+        private string externalDeliveryDialogue = "";
+        private double externalDeliveryDialogueMs = 0.0;
+        private Vector3 cachedExtDeliveryPos = Vector3.Zero;
+        private bool cachedExtDeliveryValid = false;
+        private int menuBuildGeneration = 0;
         private double personalVehScanMs = 0.0;
         private double saveReloadFadeMs = 0.0;
         private int lastPlayerPedHandle = 0;
@@ -489,6 +535,7 @@ namespace PaidBodyguardsMod {
                 InitFixerZones();
                 InitContractSpots();
                 InitPersonalVehicleCatalog();
+                LoadShowroomSpotsFromIni();
                 LoadHandlingValuesFromGameData();
                 // No precargar PaidBodyguards_Roster.ini global: esperar a que TryAutoSelectRosterSlotByFingerprint()
                 // identifique la ranura SGTA4xx exacta de la partida cargada (o inicie vacia si es una partida antigua).
@@ -959,6 +1006,8 @@ namespace PaidBodyguardsMod {
         }
 
         private void HandlePlayerDeathOrArrestCleanup() {
+            StopVehicleShowroomPreview(true);
+            StopGuardShowroomPreview(true);
             if (menuOpen) CloseMenu();
             CancelPendingCall();
             CancelMedicHeal();
@@ -1016,6 +1065,24 @@ namespace PaidBodyguardsMod {
                     return;
                 }
 
+                // Vista previa 3D en vivo del concesionario de vehiculos o reclutamiento de companeros (rotacion fluida a 25Hz).
+                if (menuOpen && menuView == "fixer_vehicles") {
+                    if (guardShowroomPed != null || guardShowroomLoadingHash != 0) StopGuardShowroomPreview(false);
+                    UpdateVehicleShowroomPreview(deltaMs);
+                } else if (menuOpen && (menuView == "fixer_hire" || menuView == "fixer_skin_group" || menuView == "fixer_skin")) {
+                    if (showroomPreviewVehicle != null || showroomLoadingModelHash != 0) StopVehicleShowroomPreview(false);
+                    UpdateGuardShowroomPreview(deltaMs);
+                } else {
+                    if (showroomPreviewVehicle != null || showroomLoadingModelHash != 0) StopVehicleShowroomPreview(true);
+                    if (guardShowroomPed != null || guardShowroomLoadingHash != 0) StopGuardShowroomPreview(true);
+                    if (showroomCamera != null) {
+                        try { if (showroomCamera.isActive) showroomCamera.Deactivate(); } catch { }
+                        try { showroomCamera.Delete(); } catch { }
+                        showroomCamera = null;
+                        showroomSpotPos = Vector3.Zero;
+                    }
+                }
+
                 // Acumular ticks rapidos de 40ms (para teclado instantaneo) y ejecutar la logica pesada cada 200ms.
                 mainTickAccumMs += deltaMs;
                 if (mainTickAccumMs < 200.0) {
@@ -1028,7 +1095,7 @@ namespace PaidBodyguardsMod {
 
                 if (menuOpen) {
                     menuStatusRefreshMs += stepMs;
-                    if (menuStatusRefreshMs >= 600.0) {
+                    if (menuStatusRefreshMs >= 1500.0) {
                         menuStatusRefreshMs = 0.0;
                         cachedMenuStatusLine = BuildMenuStatusLine();
                     }
@@ -1111,18 +1178,21 @@ namespace PaidBodyguardsMod {
                 }
 
                 UpdateIncapacitatedRecoveries();
-                UpdateMissionEconomy(stepMs);
-                UpdateFixerZones(stepMs);
+                if (!menuOpen) {
+                    UpdateMissionEconomy(stepMs);
+                    UpdateFixerZones(stepMs);
+                    UpdateActiveContract(stepMs);
+                    UpdateTheftReceiverDriveOff(stepMs);
+                    UpdatePersonalVehicleState(stepMs);
+                }
                 UpdateTaxiArrivals(stepMs);
-                UpdateActiveContract(stepMs);
-                UpdateTheftReceiverDriveOff(stepMs);
-                UpdatePersonalVehicleState(stepMs);
                 UpdatePersonalVehicleDelivery(stepMs);
+                UpdateExternalDeliveryDialogue(stepMs);
                 UpdateMechanicRepair(stepMs);
                 UpdateAutoUpdaterTick(stepMs);
 
                 // Sincronizar estado real (HP/armadura/municion) para HUD y agenda.
-                if (activeGuards.Count > 0) {
+                if (!menuOpen && activeGuards.Count > 0) {
                     syncElapsedMs += stepMs;
                     double syncIntervalMs = autoSaveIntervalSec * 1000.0;
                     if (syncIntervalMs < 1000.0) syncIntervalMs = 1000.0;
@@ -1130,7 +1200,7 @@ namespace PaidBodyguardsMod {
                         syncElapsedMs = 0.0;
                         SyncActiveContacts();
                     }
-                } else {
+                } else if (activeGuards.Count == 0) {
                     syncElapsedMs = 0.0;
                 }
 
@@ -1171,7 +1241,11 @@ namespace PaidBodyguardsMod {
 
         private void NavigateMenuBack() {
             confirmPendingIndex = -1;
-            if (menuView == "fixer_skin") NavigateMenuTo("fixer_hire");
+            if (menuView == "fixer_skin") {
+                if (HasMultipleSkinGroups(fixerSelectedTier)) NavigateMenuTo("fixer_skin_group");
+                else NavigateMenuTo("fixer_hire");
+            }
+            else if (menuView == "fixer_skin_group") NavigateMenuTo("fixer_hire");
             else if (menuView == "fixer_guard_weapons") NavigateMenuTo("fixer_supplies");
             else if (menuView == "fixer_hire" || menuView == "fixer_supplies" || menuView == "fixer_contracts" || menuView == "fixer_vehicles") NavigateMenuTo("fixer_main");
             else if (menuView == "fixer_main") CloseMenu();
@@ -1189,11 +1263,15 @@ namespace PaidBodyguardsMod {
         private void HandleMenuKeyDown(Keys key) {
             if (key == keyUnbug) { TryUnbugPlayer(); return; }
             if (key == keyMenu) { CloseMenu(); return; }
+            if ((key == Keys.Tab || key == Keys.Space || key == Keys.NumPad5) && menuView == "fixer_vehicles") { CycleShowroomVehicleExtraPreset(1); return; }
+            if ((key == Keys.Tab || key == Keys.Space || key == Keys.NumPad5) && (menuView == "fixer_hire" || menuView == "fixer_skin_group" || menuView == "fixer_skin")) { CycleGuardShowroomVariant(1); return; }
             if (key == Keys.Escape || key == Keys.Space || key == Keys.Back) { NavigateMenuBack(); return; }
             if (key == Keys.Up || key == Keys.NumPad8) { MoveMenuSelection(-1); return; }
             if (key == Keys.Down || key == Keys.NumPad2) { MoveMenuSelection(1); return; }
             if ((key == Keys.Left || key == Keys.NumPad4) && menuView == "fixer_vehicles") { CycleSelectedVehicleColor(-1); return; }
             if ((key == Keys.Right || key == Keys.NumPad6) && menuView == "fixer_vehicles") { CycleSelectedVehicleColor(1); return; }
+            if ((key == Keys.Left || key == Keys.NumPad4) && (menuView == "fixer_hire" || menuView == "fixer_skin_group")) { CycleSelectedRoleSkinInHireMenu(-1); return; }
+            if ((key == Keys.Right || key == Keys.NumPad6) && (menuView == "fixer_hire" || menuView == "fixer_skin_group")) { CycleSelectedRoleSkinInHireMenu(1); return; }
             if (key == Keys.Enter || key == Keys.Return) { ExecuteSelectedMenuEntry(); return; }
             if (key == Keys.Delete && menuView == "agenda") { DeleteSelectedAgendaContact(); return; }
             if (key == Keys.Delete && menuView == "caidos") { DeleteSelectedFallenRecord(); return; }
@@ -1204,6 +1282,8 @@ namespace PaidBodyguardsMod {
                     menuSelectedIndex = idx;
                     confirmPendingIndex = -1;
                     RefreshMenuEntryInfo();
+                    if (menuView == "fixer_vehicles") RequestShowroomPreviewForCurrentMenuSelection(false);
+                    else if (menuView == "fixer_hire" || menuView == "fixer_skin_group" || menuView == "fixer_skin") RequestGuardShowroomPreviewForSelection(false);
                 }
             }
         }
@@ -1259,6 +1339,11 @@ namespace PaidBodyguardsMod {
                 if (lastSectionLine >= 0) {
                     lines.Insert(lastSectionLine + 1, key + "=" + value);
                     File.WriteAllLines(path, lines.ToArray());
+                } else {
+                    lines.Add("");
+                    lines.Add("[" + section + "]");
+                    lines.Add(key + "=" + value);
+                    File.WriteAllLines(path, lines.ToArray());
                 }
             } catch { }
         }
@@ -1280,7 +1365,9 @@ namespace PaidBodyguardsMod {
 
         private void TryUnbugPlayer() {
             try {
-                // Cerrar menu y restaurar control primero.
+                // Cerrar vista previa 3D, menu y restaurar control primero.
+                try { StopVehicleShowroomPreview(true); } catch { }
+                try { StopGuardShowroomPreview(true); } catch { }
                 try { CloseMenu(); } catch { menuOpen = false; menuControlLocked = false; }
                 try { Player.CanControlCharacter = true; } catch { }
                 menuControlLocked = false;

@@ -65,6 +65,7 @@ namespace PaidBodyguardsMod {
             public GuardTier Tier;
             public string RoleName;
             public int ModelHash;
+            public string AppearanceData = "";
             public int Health;
             public int MaxHealth;
             public int Armor;
@@ -232,6 +233,18 @@ namespace PaidBodyguardsMod {
             }
         }
 
+        private class SkinGroup {
+            public string NameEs;
+            public string NameEn;
+            public SkinOption[] Skins;
+
+            public SkinGroup(string nameEs, string nameEn, SkinOption[] skins) {
+                NameEs = nameEs;
+                NameEn = nameEn;
+                Skins = skins;
+            }
+        }
+
         private class TaxiArrival {
             public List<GuardEntry> Guards = new List<GuardEntry>();
             public Vehicle Taxi;
@@ -246,6 +259,7 @@ namespace PaidBodyguardsMod {
         private class PendingHireItem {
             public GuardTier Tier;
             public SkinOption Skin;
+            public string AppearanceData = "";
             public string RoleName;
             public int Cost;
         }
@@ -970,6 +984,8 @@ namespace PaidBodyguardsMod {
             if (esPool == BanterMechanicRepairStartLines) return BanterMechanicRepairStartLinesEn;
             if (esPool == BanterMechanicRepairDoneLines) return BanterMechanicRepairDoneLinesEn;
             if (esPool == BanterVehicleDeliveryLines) return BanterVehicleDeliveryLinesEn;
+            if (esPool == BanterMechanicPurchaseDeliveryLines) return BanterMechanicPurchaseDeliveryLinesEn;
+            if (esPool == BanterMechanicExternalDeliveryLines) return BanterMechanicExternalDeliveryLinesEn;
             if (esPool == RecruiterSaleLines) return RecruiterSaleLinesEn;
             return esPool;
         }
@@ -991,6 +1007,8 @@ namespace PaidBodyguardsMod {
             public int Color1Index;
             public int Color2Index;
             public int SpecularIndex;
+            public bool HasSavedExtras;
+            public int ExtrasMask;
             public bool IsBike;
             public bool IsDestroyed;
             public float EngineHealth = 1000.0f;
@@ -1036,7 +1054,20 @@ namespace PaidBodyguardsMod {
             }
         }
 
+        private class VehicleHandlingSpecs {
+            public float MassKg;
+            public float DriveBias;
+            public int Gears;
+            public float DriveForce;
+            public float TopSpeedKmh;
+            public float BrakeForce;
+            public float TractionMax;
+            public int MonetaryValue;
+        }
+
         private class PersonalVehicleDelivery {
+            public int SlotIndex = 0;
+            public bool FromPurchase = false;
             public Vehicle Vehicle;
             public Ped Driver;
             public GuardContact DriverContact;
@@ -1083,6 +1114,34 @@ namespace PaidBodyguardsMod {
             "Here's your ride, boss.",
             "Brought your car without a scratch.",
             "Keys are in, she's all yours."
+        };
+        private static readonly string[] BanterMechanicPurchaseDeliveryLines = new string[] {
+            "Recien salido del taller, disfrutalo jefe!",
+            "Llaves puestas y deposito lleno. Cuidalo, es una joya!",
+            "Aqui tienes tu nueva maquina, ni un rasguno!",
+            "Papeles en la guantera y motor a punto. Todo tuyo!",
+            "Un capricho sobre ruedas, jefe. Que lo disfrutes!",
+            "Entregado en mano y reluciente. Dale gas con cuidado!"
+        };
+        private static readonly string[] BanterMechanicPurchaseDeliveryLinesEn = new string[] {
+            "Fresh out of the dealership, enjoy the ride boss!",
+            "Keys in the ignition and a full tank. Treat her right!",
+            "Here's your brand new ride, not a single scratch!",
+            "Papers in the glovebox and engine purring. All yours!",
+            "A real beauty on wheels, boss. Enjoy!",
+            "Delivered spotless and ready to roll. Take it easy on the gas!"
+        };
+        private static readonly string[] BanterMechanicExternalDeliveryLines = new string[] {
+            "Aqui tienes tu vehiculo, jefe. Buen viaje!",
+            "Te lo dejo listo y en marcha. Nos vemos!",
+            "Entregado sin un rasguno. Llaves puestas!",
+            "Todo revisado y listo para rodar, jefe!"
+        };
+        private static readonly string[] BanterMechanicExternalDeliveryLinesEn = new string[] {
+            "Here's your ride, boss. Drive safe!",
+            "Leaving her running and ready. Catch you later!",
+            "Delivered without a scratch. Keys are inside!",
+            "Checked over and ready to roll, boss!"
         };
 
 

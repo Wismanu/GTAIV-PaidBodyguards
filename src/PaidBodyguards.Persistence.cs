@@ -98,6 +98,9 @@ namespace PaidBodyguardsMod {
 
             p.Money = 0;
             p.Accuracy = GetEffectiveAccuracy(contact);
+            if (!string.IsNullOrEmpty(contact.AppearanceData)) {
+                ApplyPedAppearanceString(p, contact.AppearanceData);
+            }
             p.ForceHelmet(contact.Helmet);
             p.WillDoDrivebys = true;
             p.PriorityTargetForEnemies = true;
@@ -1357,7 +1360,7 @@ namespace PaidBodyguardsMod {
             agendaQueuedContactIds.Clear();
             contractsCompleted = 0;
             contractStreak = 0;
-            personalVehicle = new PersonalVehicleData();
+            personalVehicles = new PersonalVehicleData[] { new PersonalVehicleData(), new PersonalVehicleData() };
             activeRosterSlot = string.IsNullOrEmpty(slotLabel) ? L("Sin guardar", "Unsaved") : slotLabel;
         }
 
@@ -1554,6 +1557,9 @@ namespace PaidBodyguardsMod {
                     sb.AppendLine("Tier=" + c.Tier.ToString());
                     sb.AppendLine("RoleName=" + SanitizeValue(c.RoleName));
                     sb.AppendLine("ModelHash=" + c.ModelHash);
+                    if (!string.IsNullOrEmpty(c.AppearanceData)) {
+                        sb.AppendLine("AppearanceData=" + SanitizeValue(c.AppearanceData));
+                    }
                     sb.AppendLine("Health=" + c.Health);
                     sb.AppendLine("MaxHealth=" + c.MaxHealth);
                     sb.AppendLine("Armor=" + c.Armor);
@@ -1606,48 +1612,8 @@ namespace PaidBodyguardsMod {
                     sb.AppendLine();
                 }
 
-                if (personalVehicle != null && personalVehicle.HasVehicle) {
-                    if (Exists(activePersonalVehicle) && !personalVehicle.IsDestroyed) {
-                        try {
-                            Vector3 pvPos = activePersonalVehicle.Position;
-                            personalVehicle.HasLastParkedPos = true;
-                            personalVehicle.LastParkedX = pvPos.X;
-                            personalVehicle.LastParkedY = pvPos.Y;
-                            personalVehicle.LastParkedZ = pvPos.Z;
-                            personalVehicle.LastParkedHeading = activePersonalVehicle.Heading;
-                            int curC1 = activePersonalVehicle.Color.Index;
-                            if (curC1 >= 0) personalVehicle.Color1Index = curC1;
-                        } catch { }
-                    }
-                    sb.AppendLine("[VehiculoPersonal]");
-                    sb.AppendLine("HasVehicle=true");
-                    sb.AppendLine("ModelName=" + SanitizeValue(personalVehicle.ModelName));
-                    sb.AppendLine("DisplayName=" + SanitizeValue(personalVehicle.DisplayName));
-                    sb.AppendLine("BaseValue=" + Math.Max(0, personalVehicle.BaseValue));
-                    sb.AppendLine("Color1Index=" + personalVehicle.Color1Index);
-                    sb.AppendLine("Color2Index=" + personalVehicle.Color2Index);
-                    sb.AppendLine("SpecularIndex=" + personalVehicle.SpecularIndex);
-                    sb.AppendLine("IsBike=" + (personalVehicle.IsBike ? "true" : "false"));
-                    sb.AppendLine("IsDestroyed=" + (personalVehicle.IsDestroyed ? "true" : "false"));
-                    sb.AppendLine("EngineHealth=" + personalVehicle.EngineHealth.ToString("0.0", CultureInfo.InvariantCulture));
-                    sb.AppendLine("BodyHealth=" + personalVehicle.BodyHealth);
-                    sb.AppendLine("HasLastParkedPos=" + (personalVehicle.HasLastParkedPos ? "true" : "false"));
-                    if (personalVehicle.HasLastParkedPos) {
-                        sb.AppendLine("LastParkedX=" + personalVehicle.LastParkedX.ToString("0.00", CultureInfo.InvariantCulture));
-                        sb.AppendLine("LastParkedY=" + personalVehicle.LastParkedY.ToString("0.00", CultureInfo.InvariantCulture));
-                        sb.AppendLine("LastParkedZ=" + personalVehicle.LastParkedZ.ToString("0.00", CultureInfo.InvariantCulture));
-                        sb.AppendLine("LastParkedHeading=" + personalVehicle.LastParkedHeading.ToString("0.0", CultureInfo.InvariantCulture));
-                    }
-                    if (personalVehicle.PendingDuplicateCleanup && !string.IsNullOrEmpty(personalVehicle.CleanupModelName)) {
-                        sb.AppendLine("PendingDuplicateCleanup=true");
-                        sb.AppendLine("CleanupModelName=" + SanitizeValue(personalVehicle.CleanupModelName));
-                        sb.AppendLine("CleanupColor1Index=" + personalVehicle.CleanupColor1Index);
-                        sb.AppendLine("CleanupPosX=" + personalVehicle.CleanupPosX.ToString("0.00", CultureInfo.InvariantCulture));
-                        sb.AppendLine("CleanupPosY=" + personalVehicle.CleanupPosY.ToString("0.00", CultureInfo.InvariantCulture));
-                        sb.AppendLine("CleanupPosZ=" + personalVehicle.CleanupPosZ.ToString("0.00", CultureInfo.InvariantCulture));
-                    }
-                    sb.AppendLine();
-                }
+                AppendPersonalVehicleSection(sb, "VehiculoPersonal", PersonalSlotCar);
+                AppendPersonalVehicleSection(sb, "MotoPersonal", PersonalSlotBike);
 
                 string content = sb.ToString();
                 // Guardar copia global de respaldo + copia independiente por ranura SGTA4xx.
@@ -1662,6 +1628,56 @@ namespace PaidBodyguardsMod {
             }
         }
 
+        private void AppendPersonalVehicleSection(StringBuilder sb, string sectionName, int slot) {
+            PersonalVehicleData pv = GetPersonalSlot(slot);
+            if (pv == null || !pv.HasVehicle) return;
+            Vehicle activeV = (slot >= 0 && slot < activePersonalVehicles.Length) ? activePersonalVehicles[slot] : null;
+            if (Exists(activeV) && !pv.IsDestroyed) {
+                try {
+                    Vector3 pvPos = activeV.Position;
+                    pv.HasLastParkedPos = true;
+                    pv.LastParkedX = pvPos.X;
+                    pv.LastParkedY = pvPos.Y;
+                    pv.LastParkedZ = pvPos.Z;
+                    pv.LastParkedHeading = activeV.Heading;
+                    int curC1 = activeV.Color.Index;
+                    if (curC1 >= 0) pv.Color1Index = curC1;
+                } catch { }
+            }
+            sb.AppendLine("[" + sectionName + "]");
+            sb.AppendLine("HasVehicle=true");
+            sb.AppendLine("ModelName=" + SanitizeValue(pv.ModelName));
+            sb.AppendLine("DisplayName=" + SanitizeValue(pv.DisplayName));
+            sb.AppendLine("BaseValue=" + Math.Max(0, pv.BaseValue));
+            sb.AppendLine("Color1Index=" + pv.Color1Index);
+            sb.AppendLine("Color2Index=" + pv.Color2Index);
+            sb.AppendLine("SpecularIndex=" + pv.SpecularIndex);
+            if (pv.HasSavedExtras) {
+                sb.AppendLine("HasSavedExtras=true");
+                sb.AppendLine("ExtrasMask=" + pv.ExtrasMask);
+            }
+            sb.AppendLine("IsBike=" + (pv.IsBike ? "true" : "false"));
+            sb.AppendLine("IsDestroyed=" + (pv.IsDestroyed ? "true" : "false"));
+            sb.AppendLine("EngineHealth=" + pv.EngineHealth.ToString("0.0", CultureInfo.InvariantCulture));
+            sb.AppendLine("BodyHealth=" + pv.BodyHealth);
+            sb.AppendLine("HasLastParkedPos=" + (pv.HasLastParkedPos ? "true" : "false"));
+            if (pv.HasLastParkedPos) {
+                sb.AppendLine("LastParkedX=" + pv.LastParkedX.ToString("0.00", CultureInfo.InvariantCulture));
+                sb.AppendLine("LastParkedY=" + pv.LastParkedY.ToString("0.00", CultureInfo.InvariantCulture));
+                sb.AppendLine("LastParkedZ=" + pv.LastParkedZ.ToString("0.00", CultureInfo.InvariantCulture));
+                sb.AppendLine("LastParkedHeading=" + pv.LastParkedHeading.ToString("0.0", CultureInfo.InvariantCulture));
+            }
+            if (pv.PendingDuplicateCleanup && !string.IsNullOrEmpty(pv.CleanupModelName)) {
+                sb.AppendLine("PendingDuplicateCleanup=true");
+                sb.AppendLine("CleanupModelName=" + SanitizeValue(pv.CleanupModelName));
+                sb.AppendLine("CleanupColor1Index=" + pv.CleanupColor1Index);
+                sb.AppendLine("CleanupPosX=" + pv.CleanupPosX.ToString("0.00", CultureInfo.InvariantCulture));
+                sb.AppendLine("CleanupPosY=" + pv.CleanupPosY.ToString("0.00", CultureInfo.InvariantCulture));
+                sb.AppendLine("CleanupPosZ=" + pv.CleanupPosZ.ToString("0.00", CultureInfo.InvariantCulture));
+            }
+            sb.AppendLine();
+        }
+
         private void LoadRosterFromFile(string path, string slotName) {
             CleanupPersonalVehicleTransientEntities();
             roster.Clear();
@@ -1669,7 +1685,7 @@ namespace PaidBodyguardsMod {
             agendaQueuedContactIds.Clear();
             contractsCompleted = 0;
             contractStreak = 0;
-            personalVehicle = new PersonalVehicleData();
+            personalVehicles = new PersonalVehicleData[] { new PersonalVehicleData(), new PersonalVehicleData() };
             activeRosterSlot = string.IsNullOrEmpty(slotName) ? "Default" : slotName;
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
 
@@ -1678,6 +1694,8 @@ namespace PaidBodyguardsMod {
                 string section = "";
                 GuardContact current = null;
                 FallenGuardRecord currentFallen = null;
+                PersonalVehicleData loadedMainVeh = new PersonalVehicleData();
+                PersonalVehicleData loadedBikeVeh = new PersonalVehicleData();
 
                 for (int i = 0; i < lines.Length; i++) {
                     string line = lines[i].Trim();
@@ -1734,7 +1752,9 @@ namespace PaidBodyguardsMod {
                         int parsedS;
                         if (int.TryParse(val, out parsedS) && parsedS >= 0) contractStreak = parsedS;
                     } else if (section == "VehiculoPersonal") {
-                        ApplyPersonalVehicleField(personalVehicle, key, val);
+                        ApplyPersonalVehicleField(loadedMainVeh, key, val);
+                    } else if (section == "MotoPersonal") {
+                        ApplyPersonalVehicleField(loadedBikeVeh, key, val);
                     } else if (current != null) {
                         ApplyContactField(current, key, val);
                     } else if (currentFallen != null) {
@@ -1747,6 +1767,20 @@ namespace PaidBodyguardsMod {
                 }
                 if (currentFallen != null && !string.IsNullOrEmpty(currentFallen.Name)) {
                     fallenRoster.Add(currentFallen);
+                }
+
+                // Migracion compatible: si una partida anterior guardo una moto en [VehiculoPersonal], moverla al slot de moto.
+                if (loadedBikeVeh.HasVehicle) {
+                    loadedBikeVeh.IsBike = true;
+                    personalVehicles[PersonalSlotBike] = loadedBikeVeh;
+                }
+                if (loadedMainVeh.HasVehicle) {
+                    if (loadedMainVeh.IsBike && !personalVehicles[PersonalSlotBike].HasVehicle) {
+                        personalVehicles[PersonalSlotBike] = loadedMainVeh;
+                    } else {
+                        loadedMainVeh.IsBike = false;
+                        personalVehicles[PersonalSlotCar] = loadedMainVeh;
+                    }
                 }
 
                 for (int i = 0; i < roster.Count; i++) {
@@ -1794,6 +1828,9 @@ namespace PaidBodyguardsMod {
                     break;
                 case "ModelHash":
                     if (int.TryParse(val, out n)) c.ModelHash = n;
+                    break;
+                case "AppearanceData":
+                    if (val.Length > 0) c.AppearanceData = val;
                     break;
                 case "Health":
                     if (int.TryParse(val, out n)) c.Health = Math.Max(105, n);
@@ -1893,6 +1930,8 @@ namespace PaidBodyguardsMod {
                 case "Color1Index": if (int.TryParse(val, out n)) pv.Color1Index = n; break;
                 case "Color2Index": if (int.TryParse(val, out n)) pv.Color2Index = n; break;
                 case "SpecularIndex": if (int.TryParse(val, out n)) pv.SpecularIndex = n; break;
+                case "HasSavedExtras": if (bool.TryParse(val, out b)) pv.HasSavedExtras = b; break;
+                case "ExtrasMask": if (int.TryParse(val, out n)) pv.ExtrasMask = n; break;
                 case "IsBike": if (bool.TryParse(val, out b)) pv.IsBike = b; break;
                 case "IsDestroyed": if (bool.TryParse(val, out b)) pv.IsDestroyed = b; break;
                 case "EngineHealth": if (float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out fv)) pv.EngineHealth = ClampFloat(fv, 0.0f, 1000.0f); break;

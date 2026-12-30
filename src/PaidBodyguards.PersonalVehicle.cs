@@ -98,11 +98,13 @@ namespace PaidBodyguardsMod {
 
         private void LoadHandlingValuesFromGameData() {
             handlingValuesByModel.Clear();
+            handlingSpecsByModel.Clear();
             try {
                 string handlingPath = Path.Combine(Game.InstallFolder, "common\\data\\handling.dat");
                 string vehIdePath = Path.Combine(Game.InstallFolder, "common\\data\\vehicles.ide");
 
                 Dictionary<string, int> byHandlingId = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                Dictionary<string, VehicleHandlingSpecs> specsByHandlingId = new Dictionary<string, VehicleHandlingSpecs>(StringComparer.OrdinalIgnoreCase);
                 if (File.Exists(handlingPath)) {
                     string[] lines = File.ReadAllLines(handlingPath);
                     for (int i = 0; i < lines.Length; i++) {
@@ -110,11 +112,23 @@ namespace PaidBodyguardsMod {
                         if (line.Length == 0 || line.StartsWith(";") || line.StartsWith("!") || line.StartsWith("$") || line.StartsWith("%")) continue;
                         string[] p = line.Split(new char[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
                         if (p.Length < 34) continue;
+                        string hid = p[0].Trim();
                         int val;
                         if (int.TryParse(p[33], out val) && val > 0) {
-                            byHandlingId[p[0].Trim()] = val;
-                            handlingValuesByModel[p[0].Trim()] = val;
+                            byHandlingId[hid] = val;
+                            handlingValuesByModel[hid] = val;
                         }
+                        VehicleHandlingSpecs sp = new VehicleHandlingSpecs();
+                        float.TryParse(p[1], NumberStyles.Float, CultureInfo.InvariantCulture, out sp.MassKg);
+                        float.TryParse(p[7], NumberStyles.Float, CultureInfo.InvariantCulture, out sp.DriveBias);
+                        int.TryParse(p[8], out sp.Gears);
+                        float.TryParse(p[9], NumberStyles.Float, CultureInfo.InvariantCulture, out sp.DriveForce);
+                        float.TryParse(p[11], NumberStyles.Float, CultureInfo.InvariantCulture, out sp.TopSpeedKmh);
+                        float.TryParse(p[12], NumberStyles.Float, CultureInfo.InvariantCulture, out sp.BrakeForce);
+                        float.TryParse(p[16], NumberStyles.Float, CultureInfo.InvariantCulture, out sp.TractionMax);
+                        sp.MonetaryValue = val;
+                        specsByHandlingId[hid] = sp;
+                        handlingSpecsByModel[hid] = sp;
                     }
                 }
 
@@ -131,9 +145,77 @@ namespace PaidBodyguardsMod {
                         if (byHandlingId.TryGetValue(handlingId, out val) && val > 0) {
                             handlingValuesByModel[modelName] = val;
                         }
+                        VehicleHandlingSpecs sp;
+                        if (specsByHandlingId.TryGetValue(handlingId, out sp)) {
+                            handlingSpecsByModel[modelName] = sp;
+                        }
                     }
                 }
             } catch { }
+        }
+
+        private int CalcStatScore10(float value, float minVal, float maxVal) {
+            if (maxVal <= minVal) return 5;
+            float norm = (value - minVal) / (maxVal - minVal);
+            if (norm < 0.0f) norm = 0.0f;
+            if (norm > 1.0f) norm = 1.0f;
+            return ClampInt((int)Math.Round(1.0 + norm * 9.0), 1, 10);
+        }
+
+        private string FormatStatBar10(float value, float minVal, float maxVal) {
+            int score = CalcStatScore10(value, minVal, maxVal);
+            StringBuilder sb = new StringBuilder(16);
+            sb.Append('[');
+            for (int i = 0; i < 10; i++) sb.Append(i < score ? '|' : '.');
+            sb.Append("] ").Append(score).Append("/10");
+            return sb.ToString();
+        }
+
+        private System.Drawing.Color GetColorSwatchDisplayColor(ColorIndex color) {
+            int ci = color.Index;
+            if (ci == ColorIndex.Black.Index) return System.Drawing.Color.FromArgb(255, 175, 185, 200);
+            if (ci == ColorIndex.FrostWhite.Index) return System.Drawing.Color.FromArgb(255, 250, 252, 255);
+            if (ci == ColorIndex.SilverPoly.Index) return System.Drawing.Color.FromArgb(255, 210, 222, 235);
+            if (ci == ColorIndex.AnthraciteGrayPoly.Index) return System.Drawing.Color.FromArgb(255, 165, 175, 190);
+            if (ci == ColorIndex.FormulaRed.Index) return System.Drawing.Color.FromArgb(255, 255, 90, 90);
+            if (ci == ColorIndex.MediumCabernetSolid.Index) return System.Drawing.Color.FromArgb(255, 230, 88, 125);
+            if (ci == ColorIndex.MidnightBlue.Index) return System.Drawing.Color.FromArgb(255, 115, 170, 255);
+            if (ci == ColorIndex.UltraBluePoly.Index) return System.Drawing.Color.FromArgb(255, 80, 210, 255);
+            if (ci == ColorIndex.DarkGreenPoly.Index) return System.Drawing.Color.FromArgb(255, 100, 220, 135);
+            if (ci == ColorIndex.RaceYellowSolid.Index) return System.Drawing.Color.FromArgb(255, 255, 232, 85);
+            if (ci == ColorIndex.LammyOrange.Index) return System.Drawing.Color.FromArgb(255, 255, 165, 70);
+            if (ci == ColorIndex.LightChampagnePoly.Index) return System.Drawing.Color.FromArgb(255, 238, 216, 165);
+            return System.Drawing.Color.FromArgb(255, 255, 225, 130);
+        }
+
+        private string BuildVehicleSpecsBlock(VehicleCatalogItem item) {
+            if (item == null) return "";
+            VehicleHandlingSpecs sp;
+            if (!handlingSpecsByModel.TryGetValue(item.ModelName, out sp) || sp == null || sp.TopSpeedKmh <= 1.0f) {
+                return "";
+            }
+            string driveLabel;
+            if (item.IsBike) {
+                driveLabel = L("Trasera (Moto)", "Rear (Bike)");
+            } else if (sp.DriveBias >= 0.9f) {
+                driveLabel = L("Delantera (FWD)", "Front (FWD)");
+            } else if (sp.DriveBias <= 0.1f) {
+                driveLabel = L("Trasera (RWD)", "Rear (RWD)");
+            } else {
+                driveLabel = L("Total (AWD/4x4)", "All-Wheel (AWD)");
+            }
+
+            int kmh = Math.Max(40, (int)Math.Round(sp.TopSpeedKmh));
+            string accelBar = FormatStatBar10(sp.DriveForce, 0.11f, 0.27f);
+            string gripBar = FormatStatBar10(sp.TractionMax, 0.85f, 1.50f);
+            string brakeBar = FormatStatBar10(sp.BrakeForce, 0.16f, 0.45f);
+            int mass = Math.Max(100, (int)Math.Round(sp.MassKg));
+
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine(L("Vel. max: ", "Top speed: ") + kmh + " km/h  |  " + L("Traccion: ", "Drive: ") + driveLabel);
+            sb.AppendLine(L("Aceleracion: ", "Accel: ") + accelBar + "  |  " + L("Peso: ", "Mass: ") + mass + " kg");
+            sb.Append(L("Manejo: ", "Handling: ") + gripBar + "  |  " + L("Frenos: ", "Brakes: ") + brakeBar);
+            return sb.ToString();
         }
 
         private int GetVehicleMarketValue(Vehicle veh, int knownBaseValue) {
@@ -228,6 +310,42 @@ namespace PaidBodyguardsMod {
             return best;
         }
 
+        private int GetPersonalVehicleSlotForBike(bool isBike) {
+            return isBike ? PersonalSlotBike : PersonalSlotCar;
+        }
+
+        private PersonalVehicleData GetPersonalSlot(int slot) {
+            if (personalVehicles == null || personalVehicles.Length < 2) {
+                personalVehicles = new PersonalVehicleData[] { new PersonalVehicleData(), new PersonalVehicleData() };
+            }
+            if (slot < 0 || slot >= personalVehicles.Length) slot = PersonalSlotCar;
+            if (personalVehicles[slot] == null) personalVehicles[slot] = new PersonalVehicleData();
+            return personalVehicles[slot];
+        }
+
+        private bool IsAnyPersonalVehicle(Vehicle v) {
+            if (v == null || activePersonalVehicles == null) return false;
+            for (int i = 0; i < activePersonalVehicles.Length; i++) {
+                if (IsSameVehicle(v, activePersonalVehicles[i])) return true;
+            }
+            return false;
+        }
+
+        private int FindPersonalVehicleSlotForEntity(Vehicle v) {
+            if (v == null || activePersonalVehicles == null) return -1;
+            for (int i = 0; i < activePersonalVehicles.Length; i++) {
+                if (IsSameVehicle(v, activePersonalVehicles[i])) return i;
+            }
+            return -1;
+        }
+
+        private int GetPersonalVehicleBaseValueForEntity(Vehicle v) {
+            int slot = FindPersonalVehicleSlotForEntity(v);
+            if (slot < 0) return 0;
+            PersonalVehicleData pv = GetPersonalSlot(slot);
+            return (pv != null && pv.HasVehicle) ? pv.BaseValue : 0;
+        }
+
         private Vehicle GetPlayerTargetVehicleForRepair() {
             try {
                 if (Player.Character.isInVehicle()) {
@@ -238,9 +356,19 @@ namespace PaidBodyguardsMod {
 
             try {
                 Vector3 pPos = Player.Character.Position;
-                if (Exists(activePersonalVehicle) && activePersonalVehicle.Position.DistanceTo(pPos) <= 5.5f) {
-                    return activePersonalVehicle;
+                Vehicle bestPersonal = null;
+                float bestDist = 5.5f;
+                for (int i = 0; i < activePersonalVehicles.Length; i++) {
+                    Vehicle pv = activePersonalVehicles[i];
+                    if (Exists(pv)) {
+                        float d = pv.Position.DistanceTo(pPos);
+                        if (d <= bestDist) {
+                            bestDist = d;
+                            bestPersonal = pv;
+                        }
+                    }
                 }
+                if (Exists(bestPersonal)) return bestPersonal;
                 Vehicle near = World.GetClosestVehicle(pPos, 4.5f);
                 if (Exists(near)) return near;
             } catch { }
@@ -251,6 +379,99 @@ namespace PaidBodyguardsMod {
             if (!Exists(v)) return false;
             try { return v.Model.isBike; } catch { }
             return false;
+        }
+
+        private int ReadVehicleExtrasMask(Vehicle v) {
+            if (!Exists(v)) return 0;
+            int mask = 0;
+            for (int e = 1; e <= 9; e++) {
+                try {
+                    if (GTA.Native.Function.Call<bool>("IS_VEHICLE_EXTRA_TURNED_ON", v, e)) {
+                        mask |= (1 << (e - 1));
+                    }
+                } catch { }
+            }
+            return mask;
+        }
+
+        private void ApplyVehicleExtrasMask(Vehicle v, int mask) {
+            if (!Exists(v)) return;
+            for (int e = 1; e <= 9; e++) {
+                bool wantOn = ((mask & (1 << (e - 1))) != 0);
+                try {
+                    GTA.Native.Function.Call("TURN_OFF_VEHICLE_EXTRA", v, e, !wantOn);
+                } catch { }
+            }
+        }
+
+        private void AddUniqueShowroomExtraPreset(int mask, string label) {
+            for (int i = 0; i < showroomExtraPresets.Count; i++) {
+                if (showroomExtraPresets[i] == mask) return;
+            }
+            showroomExtraPresets.Add(mask);
+            showroomExtraPresetLabels.Add(label);
+        }
+
+        private void ProbeShowroomVehicleExtraPresets(Vehicle v) {
+            showroomExtraPresets.Clear();
+            showroomExtraPresetLabels.Clear();
+            showroomExtraPresetIndex = 0;
+            if (!Exists(v)) return;
+
+            int initialMask = ReadVehicleExtrasMask(v);
+            int availableMask = initialMask;
+            for (int e = 1; e <= 9; e++) {
+                int bit = (1 << (e - 1));
+                if ((initialMask & bit) != 0) continue;
+                try {
+                    GTA.Native.Function.Call("TURN_OFF_VEHICLE_EXTRA", v, e, false);
+                    if (GTA.Native.Function.Call<bool>("IS_VEHICLE_EXTRA_TURNED_ON", v, e)) {
+                        availableMask |= bit;
+                    }
+                    GTA.Native.Function.Call("TURN_OFF_VEHICLE_EXTRA", v, e, true);
+                } catch { }
+            }
+            ApplyVehicleExtrasMask(v, initialMask);
+
+            if (availableMask == 0) return;
+
+            if (initialMask == 0) {
+                AddUniqueShowroomExtraPreset(0, L("Limpio (sin extras)", "Clean (stock)"));
+            } else {
+                AddUniqueShowroomExtraPreset(initialMask, L("De fabrica", "Factory"));
+                AddUniqueShowroomExtraPreset(0, L("Limpio (sin extras)", "Clean (stock)"));
+            }
+
+            int styleNum = 1;
+            for (int e = 1; e <= 9; e++) {
+                int bit = (1 << (e - 1));
+                if ((availableMask & bit) == 0) continue;
+                AddUniqueShowroomExtraPreset(bit, L("Estilo ", "Style ") + styleNum);
+                styleNum++;
+            }
+            AddUniqueShowroomExtraPreset(availableMask, L("Completo (todos)", "Full (all extras)"));
+        }
+
+        private void CycleShowroomVehicleExtraPreset(int delta) {
+            if (!Exists(showroomPreviewVehicle)) return;
+            if (showroomExtraPresets.Count <= 1) {
+                ShowMessage(L("Este vehiculo no tiene variantes extra de carroceria.", "This vehicle has no extra body variants."), 2000);
+                return;
+            }
+            showroomExtraPresetIndex = (showroomExtraPresetIndex + delta) % showroomExtraPresets.Count;
+            if (showroomExtraPresetIndex < 0) showroomExtraPresetIndex += showroomExtraPresets.Count;
+            ApplyVehicleExtrasMask(showroomPreviewVehicle, showroomExtraPresets[showroomExtraPresetIndex]);
+        }
+
+        private string GetCurrentShowroomVariantLabel(out bool hasVariants) {
+            if (showroomExtraPresets == null || showroomExtraPresets.Count <= 1) {
+                hasVariants = false;
+                return L("Estandar (unica)", "Standard (single)");
+            }
+            hasVariants = true;
+            int idx = showroomExtraPresetIndex;
+            if (idx < 0 || idx >= showroomExtraPresets.Count) idx = 0;
+            return showroomExtraPresetLabels[idx] + " (" + (idx + 1) + "/" + showroomExtraPresets.Count + ")";
         }
 
         private void ApplyPersonalVehicleColors(Vehicle v, PersonalVehicleData data) {
@@ -264,39 +485,44 @@ namespace PaidBodyguardsMod {
             } catch { }
         }
 
-        private void EnsurePersonalVehicleBlip(Vehicle v) {
+        private void EnsurePersonalVehicleBlip(int slot, Vehicle v) {
+            if (slot < 0 || slot >= personalVehicleBlips.Length) return;
             if (!Exists(v)) {
-                SafeDeleteBlip(personalVehicleBlip);
-                personalVehicleBlip = null;
+                SafeDeleteBlip(personalVehicleBlips[slot]);
+                personalVehicleBlips[slot] = null;
                 return;
             }
             bool playerInside = false;
             try { playerInside = Player.Character.isInVehicle(v); } catch { }
             if (playerInside) {
-                // Mientras Niko conduce su propio coche, ocultar el blip para no tapar la flecha del jugador (estilo GTA V).
-                if (personalVehicleBlip != null) {
-                    SafeDeleteBlip(personalVehicleBlip);
-                    personalVehicleBlip = null;
+                // Mientras Niko conduce ese vehiculo, ocultar su blip para no tapar la flecha del jugador (estilo GTA V).
+                if (personalVehicleBlips[slot] != null) {
+                    SafeDeleteBlip(personalVehicleBlips[slot]);
+                    personalVehicleBlips[slot] = null;
                 }
                 return;
             }
             try {
                 Vector3 vPos = v.Position;
-                if (personalVehicleBlip != null && personalVehicleBlip.Exists()) {
-                    if (personalVehicleBlip.Position.DistanceTo(vPos) > 3.0f) {
-                        personalVehicleBlip.Position = vPos;
+                Blip curBlip = personalVehicleBlips[slot];
+                if (curBlip != null && curBlip.Exists()) {
+                    if (curBlip.Position.DistanceTo(vPos) > 3.0f) {
+                        curBlip.Position = vPos;
                     }
                     return;
                 }
                 // Usar Blip.AddBlip (ADD_BLIP_FOR_COORD) igual que los Reclutadores para garantizar que GTA IV dibuje el sprite Building_Garage.
-                personalVehicleBlip = Blip.AddBlip(vPos);
-                if (personalVehicleBlip != null && personalVehicleBlip.Exists()) {
-                    personalVehicleBlip.Icon = BlipIcon.Building_Garage;
-                    personalVehicleBlip.Display = BlipDisplay.ArrowAndMap;
-                    personalVehicleBlip.ShowOnlyWhenNear = false;
-                    personalVehicleBlip.Friendly = true;
-                    string label = string.IsNullOrEmpty(personalVehicle.DisplayName) ? L("Mi Vehiculo", "My Vehicle") : personalVehicle.DisplayName;
-                    SafeSetBlipName(personalVehicleBlip, label);
+                curBlip = Blip.AddBlip(vPos);
+                personalVehicleBlips[slot] = curBlip;
+                if (curBlip != null && curBlip.Exists()) {
+                    curBlip.Icon = BlipIcon.Building_Garage;
+                    curBlip.Display = BlipDisplay.ArrowAndMap;
+                    curBlip.ShowOnlyWhenNear = false;
+                    curBlip.Friendly = true;
+                    PersonalVehicleData pv = GetPersonalSlot(slot);
+                    string fallbackName = (slot == PersonalSlotBike) ? L("Mi Moto", "My Bike") : L("Mi Coche", "My Car");
+                    string label = string.IsNullOrEmpty(pv.DisplayName) ? fallbackName : pv.DisplayName;
+                    SafeSetBlipName(curBlip, label);
                 }
             } catch { }
         }
@@ -310,9 +536,11 @@ namespace PaidBodyguardsMod {
                 try { if (Exists(activeVehicleDelivery.Vehicle)) activeVehicleDelivery.Vehicle.Delete(); } catch { }
                 activeVehicleDelivery = null;
             }
-            SafeDeleteBlip(personalVehicleBlip);
-            personalVehicleBlip = null;
-            activePersonalVehicle = null;
+            for (int i = 0; i < personalVehicleBlips.Length; i++) {
+                SafeDeleteBlip(personalVehicleBlips[i]);
+                personalVehicleBlips[i] = null;
+                activePersonalVehicles[i] = null;
+            }
         }
 
         private void CycleSelectedVehicleColor(int delta) {
@@ -320,7 +548,451 @@ namespace PaidBodyguardsMod {
             selectedVehicleColorIndex = (selectedVehicleColorIndex + delta) % vehicleColorPalette.Count;
             if (selectedVehicleColorIndex < 0) selectedVehicleColorIndex += vehicleColorPalette.Count;
             confirmPendingIndex = -1;
+            ApplyShowroomPreviewColor();
             RefreshMenuEntryInfo();
+        }
+
+        // =========================================================================
+        // Vista Previa 3D en Vivo (Showroom) para Catalogo de Vehiculos (0 KB extra)
+        // =========================================================================
+
+        private void LoadShowroomSpotsFromIni() {
+            customShowroomPosByZone.Clear();
+            customShowroomCamAngleByZone.Clear();
+            try {
+                SettingsFile cfg = this.Settings;
+                string[] zones = new string[] { "Broker", "Bohan", "Algonquin", "Alderney" };
+                for (int i = 0; i < zones.Length; i++) {
+                    string zId = zones[i];
+                    string raw = SafeTrim(cfg.GetValueString(zId, "ShowroomVehiculos", ""));
+                    if (string.IsNullOrEmpty(raw)) continue;
+                    string[] p = raw.Split(',');
+                    if (p.Length < 3) continue;
+                    float x, y, z, angDeg = 0.0f;
+                    if (float.TryParse(p[0].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out x)
+                        && float.TryParse(p[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out y)
+                        && float.TryParse(p[2].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out z)) {
+                        if (p.Length >= 4) {
+                            float.TryParse(p[3].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out angDeg);
+                        }
+                        customShowroomPosByZone[zId] = new Vector3(x, y, z);
+                        customShowroomCamAngleByZone[zId] = (float)(angDeg * (Math.PI / 180.0));
+                    }
+                }
+            } catch { }
+        }
+
+        private FixerZone GetClosestFixerZoneToPlayer() {
+            if (fixerZones == null || fixerZones.Count == 0) return null;
+            Vector3 pPos = Vector3.Zero;
+            try { pPos = Player.Character.Position; } catch { return fixerZones[0]; }
+            FixerZone best = fixerZones[0];
+            float bestD = float.MaxValue;
+            for (int i = 0; i < fixerZones.Count; i++) {
+                FixerZone z = fixerZones[i];
+                if (z == null) continue;
+                float d = pPos.DistanceTo(z.Position);
+                if (d < bestD) { bestD = d; best = z; }
+            }
+            return best;
+        }
+
+        private void SetClosestShowroomSpotHere() {
+            FixerZone z = GetClosestFixerZoneToPlayer();
+            if (z == null) return;
+            Vector3 pPos;
+            try { pPos = Player.Character.Position; } catch { return; }
+
+            float groundZ = pPos.Z;
+            try {
+                float gz = World.GetGroundZ(new Vector3(pPos.X, pPos.Y, pPos.Z + 1.5f));
+                if (gz > 0.5f && Math.Abs(gz - pPos.Z) <= 3.5f) groundZ = gz;
+            } catch { }
+            Vector3 spot = new Vector3(pPos.X, pPos.Y, groundZ);
+
+            // Guardar el angulo desde el coche hacia la camara actual de Niko para replicar exactamente el fondo y encuadre que ves.
+            float camAngleRad = 0.0f;
+            bool gotCam = false;
+            try {
+                Camera cam = Game.CurrentCamera;
+                if (cam != null) {
+                    Vector3 toCam = cam.Position - pPos;
+                    if ((toCam.X * toCam.X + toCam.Y * toCam.Y) > 0.05f) {
+                        camAngleRad = (float)Math.Atan2(toCam.Y, toCam.X);
+                        gotCam = true;
+                    }
+                }
+            } catch { }
+            if (!gotCam) {
+                try {
+                    double hRad = (Player.Character.Heading + 180.0) * (Math.PI / 180.0);
+                    camAngleRad = (float)Math.Atan2(Math.Cos(hRad), -Math.Sin(hRad));
+                } catch { camAngleRad = 0.0f; }
+            }
+
+            float camAngleDeg = (float)(camAngleRad * (180.0 / Math.PI));
+            while (camAngleDeg < 0.0f) camAngleDeg += 360.0f;
+            while (camAngleDeg >= 360.0f) camAngleDeg -= 360.0f;
+
+            customShowroomPosByZone[z.Id] = spot;
+            customShowroomCamAngleByZone[z.Id] = camAngleRad;
+
+            string iniVal = spot.X.ToString("0.0", CultureInfo.InvariantCulture) + ", "
+                + spot.Y.ToString("0.0", CultureInfo.InvariantCulture) + ", "
+                + spot.Z.ToString("0.0", CultureInfo.InvariantCulture) + ", "
+                + camAngleDeg.ToString("0.0", CultureInfo.InvariantCulture);
+            PersistIniSetting("ShowroomVehiculos", z.Id, iniVal);
+
+            float distToFixer = spot.DistanceTo(z.Position);
+            string distNote = (distToFixer > 120.0f)
+                ? L(" (aviso: esta a " + (int)distToFixer + "m del Reclutador)", " (note: " + (int)distToFixer + "m from Recruiter)")
+                : "";
+            ShowMessage(L("Showroom 3D de " + z.Id + " fijado aqui! Guardado en PaidBodyguards.ini", "3D Showroom for " + z.Id + " set here! Saved to PaidBodyguards.ini") + distNote, 3800);
+        }
+
+        private bool FindShowroomPreviewSpot(FixerZone zone, out Vector3 spotPos, out float camAngleRad) {
+            spotPos = Vector3.Zero;
+            camAngleRad = 0.0f;
+
+            // Prioridad 1: punto personalizado guardado por el jugador para esta isla en [ShowroomVehiculos].
+            if (zone != null && customShowroomPosByZone.TryGetValue(zone.Id, out spotPos) && spotPos != Vector3.Zero) {
+                float savedAng;
+                if (customShowroomCamAngleByZone.TryGetValue(zone.Id, out savedAng)) {
+                    camAngleRad = savedAng;
+                } else {
+                    TryFindClearShowroomCamAngle(spotPos, out camAngleRad);
+                }
+                return true;
+            }
+
+            Vector3 anchor = (zone != null) ? zone.Position : Vector3.Zero;
+            if (anchor == Vector3.Zero) {
+                try { anchor = Player.Character.Position; } catch { return false; }
+            }
+
+            float[] radii = new float[] { 20.0f, 32.0f };
+            for (int r = 0; r < radii.Length; r++) {
+                float rad = radii[r];
+                for (int k = 0; k < 4; k++) {
+                    double a = k * (Math.PI / 2.0);
+                    Vector3 probe = new Vector3(anchor.X + (float)Math.Cos(a) * rad, anchor.Y + (float)Math.Sin(a) * rad, anchor.Z + 1.0f);
+                    Vector3 st = Vector3.Zero;
+                    try { st = World.GetNextPositionOnStreet(probe); } catch { continue; }
+                    if (st == Vector3.Zero || st.Z <= 1.0f) continue;
+                    float dist = st.DistanceTo(anchor);
+                    if (dist < 10.0f || dist > 55.0f) continue;
+                    try {
+                        float gz = World.GetGroundZ(new Vector3(st.X, st.Y, st.Z + 2.0f));
+                        if (gz > 1.0f && Math.Abs(gz - st.Z) <= 3.5f) st.Z = gz;
+                    } catch { }
+
+                    // Evitar coches estorbando justo en el punto de exhibicion.
+                    try {
+                        Vehicle blocker = World.GetClosestVehicle(st, 5.2f);
+                        if (Exists(blocker)) continue;
+                    } catch { }
+
+                    // Verificar que existe al menos un angulo de camara despejado a 6.5m sin muros.
+                    float clearAngle;
+                    if (TryFindClearShowroomCamAngle(st, out clearAngle)) {
+                        spotPos = st;
+                        camAngleRad = clearAngle;
+                        return true;
+                    }
+                }
+            }
+
+            // Respaldo: calle mas cercana aunque haya trafico alrededor.
+            try {
+                Vector3 fb = World.GetNextPositionOnStreet(anchor.Around(18.0f));
+                if (fb != Vector3.Zero && fb.Z > 1.0f) {
+                    float gz = World.GetGroundZ(new Vector3(fb.X, fb.Y, fb.Z + 2.0f));
+                    if (gz > 1.0f && Math.Abs(gz - fb.Z) <= 3.5f) fb.Z = gz;
+                    spotPos = fb;
+                    TryFindClearShowroomCamAngle(fb, out camAngleRad);
+                    return true;
+                }
+            } catch { }
+            return false;
+        }
+
+        private bool TryFindClearShowroomCamAngle(Vector3 spot, out float angleRad) {
+            angleRad = 0.0f;
+            for (int k = 0; k < 4; k++) {
+                float a = (float)(k * (Math.PI / 2.0));
+                float cx = spot.X + (float)Math.Cos(a) * 6.5f;
+                float cy = spot.Y + (float)Math.Sin(a) * 6.5f;
+                float cz = spot.Z + 2.0f;
+                bool blocked = false;
+                try {
+                    blocked = GTA.Native.Function.Call<bool>(
+                        "IS_AREA_OCCUPIED",
+                        cx - 0.8f, cy - 0.8f, cz - 0.6f,
+                        cx + 0.8f, cy + 0.8f, cz + 0.8f,
+                        true, false, false, true, false);
+                } catch { blocked = false; }
+                if (!blocked) {
+                    angleRad = a;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private VehicleCatalogItem GetShowroomCatalogItemForMenuSelection() {
+            if (activeFixerZone == null) return null;
+            List<VehicleCatalogItem> list;
+            if (!fixerVehicleCatalog.TryGetValue(activeFixerZone.Id, out list) || list == null || list.Count == 0) return null;
+            // Entradas 0 = < Volver, 1 = Color elegido, 2..N = vehiculos del catalogo.
+            int itemIdx = menuSelectedIndex - 2;
+            if (itemIdx >= 0 && itemIdx < list.Count) return list[itemIdx];
+            // En < Volver o Color elegido: mantener el ultimo coche activo (o el primero) para ver los colores en vivo.
+            if (!string.IsNullOrEmpty(showroomActiveModel)) {
+                for (int i = 0; i < list.Count; i++) {
+                    if (string.Equals(list[i].ModelName, showroomActiveModel, StringComparison.OrdinalIgnoreCase)) return list[i];
+                }
+            }
+            return list[0];
+        }
+
+        private void RequestShowroomPreviewForCurrentMenuSelection(bool immediate) {
+            if (!menuOpen || menuView != "fixer_vehicles") {
+                StopVehicleShowroomPreview(true);
+                return;
+            }
+            VehicleCatalogItem item = GetShowroomCatalogItemForMenuSelection();
+            if (item == null || string.IsNullOrEmpty(item.ModelName)) return;
+
+            if (showroomSpotPos == Vector3.Zero) {
+                Vector3 sp;
+                float ang;
+                if (FindShowroomPreviewSpot(activeFixerZone, out sp, out ang)) {
+                    showroomSpotPos = sp;
+                    showroomCamAngleRad = ang;
+                } else {
+                    return;
+                }
+            }
+
+            showroomDesiredModel = item.ModelName;
+            if (immediate || string.IsNullOrEmpty(showroomActiveModel)) {
+                showroomSwitchDebounceMs = 0.0;
+                BeginAsyncShowroomModelLoad(item.ModelName);
+            } else if (!string.Equals(showroomActiveModel, item.ModelName, StringComparison.OrdinalIgnoreCase)) {
+                showroomSwitchDebounceMs = 180.0;
+            }
+        }
+
+        private void ReleasePendingShowroomModel() {
+            if (showroomLoadingModelHash != 0) {
+                try { GTA.Native.Function.Call("MARK_MODEL_AS_NO_LONGER_NEEDED", showroomLoadingModelHash); } catch { }
+                showroomLoadingModelHash = 0;
+            }
+            showroomLoadingModelName = "";
+            showroomLoadingElapsedMs = 0.0;
+        }
+
+        private void BeginAsyncShowroomModelLoad(string modelName) {
+            if (string.IsNullOrEmpty(modelName) || showroomSpotPos == Vector3.Zero) return;
+            if (Exists(showroomPreviewVehicle) && string.Equals(showroomActiveModel, modelName, StringComparison.OrdinalIgnoreCase)) {
+                ReleasePendingShowroomModel();
+                ApplyShowroomPreviewColor();
+                PositionShowroomCameraForVehicle(showroomPreviewVehicle);
+                return;
+            }
+            if (showroomLoadingModelHash != 0 && string.Equals(showroomLoadingModelName, modelName, StringComparison.OrdinalIgnoreCase)) {
+                return;
+            }
+
+            ReleasePendingShowroomModel();
+            try {
+                Model m = new Model(modelName);
+                if (!m.isValid) return;
+                int hash = m.Hash;
+                if (hash == 0) return;
+
+                // Carga 100% asincrona (cero congelacion del hilo del script mientras GTA IV hace streaming del .wft/.wtd).
+                bool alreadyLoaded = false;
+                try { alreadyLoaded = GTA.Native.Function.Call<bool>("HAS_MODEL_LOADED", hash); } catch { }
+                if (alreadyLoaded) {
+                    SpawnLoadedShowroomVehicle(m, modelName, hash);
+                } else {
+                    GTA.Native.Function.Call("REQUEST_MODEL", hash);
+                    showroomLoadingModelHash = hash;
+                    showroomLoadingModelName = modelName;
+                    showroomLoadingElapsedMs = 0.0;
+                }
+            } catch {
+                ReleasePendingShowroomModel();
+            }
+        }
+
+        private void ApplyShowroomPreviewColor() {
+            if (!Exists(showroomPreviewVehicle)) return;
+            VehicleColorOption col = GetSelectedVehicleColor();
+            int cIdx = col.Color.Index;
+            try {
+                GTA.Native.Function.Call("CHANGE_CAR_COLOUR", showroomPreviewVehicle, cIdx, cIdx);
+                GTA.Native.Function.Call("SET_EXTRA_CAR_COLOURS", showroomPreviewVehicle, cIdx, cIdx);
+            } catch { }
+        }
+
+        private void PositionShowroomCameraForVehicle(Vehicle veh) {
+            if (!Exists(veh) || showroomSpotPos == Vector3.Zero) return;
+            try {
+                Vector3 dim = new Vector3(2.0f, 4.4f, 1.5f);
+                try {
+                    Vector3 d = veh.Model.GetDimensions();
+                    if (d.X > 0.3f && d.Y > 0.5f && d.Z > 0.3f) dim = d;
+                } catch { }
+
+                float radius = (float)Math.Sqrt((dim.X * dim.X) + (dim.Y * dim.Y)) * 0.5f;
+                float camDist = ClampFloat(radius * 2.55f, 4.2f, 9.5f);
+                float camHeight = ClampFloat((dim.Z * 0.90f) + 0.65f, 1.30f, 2.75f);
+
+                float fx = -(float)Math.Cos(showroomCamAngleRad);
+                float fy = -(float)Math.Sin(showroomCamAngleRad);
+                Vector3 camPos = new Vector3(
+                    showroomSpotPos.X - (fx * camDist),
+                    showroomSpotPos.Y - (fy * camDist),
+                    showroomSpotPos.Z + camHeight);
+
+                // Desplazar ligeramente el punto LookAt a la izquierda y arriba para que el coche quede encuadrado
+                // en el cuadrante inferior derecho (debajo de la ficha tecnica y libre de la lista del menu a la izquierda).
+                Vector3 right = new Vector3(fy, -fx, 0.0f);
+                float leftShift = camDist * 0.25f;
+                float upShift = (camDist * 0.14f) + (dim.Z * 0.45f);
+                Vector3 lookTarget = new Vector3(
+                    showroomSpotPos.X - (right.X * leftShift),
+                    showroomSpotPos.Y - (right.Y * leftShift),
+                    showroomSpotPos.Z + upShift);
+
+                if (showroomCamera == null) {
+                    showroomCamera = new Camera();
+                }
+                showroomCamera.Position = camPos;
+                showroomCamera.FOV = 46.0f;
+                showroomCamera.LookAt(lookTarget);
+                if (!showroomCamera.isActive) {
+                    showroomCamera.Activate();
+                }
+            } catch { }
+        }
+
+        private void SpawnLoadedShowroomVehicle(Model m, string modelName, int modelHash) {
+            if (showroomSpotPos == Vector3.Zero) return;
+
+            if (Exists(showroomPreviewVehicle)) {
+                try {
+                    showroomPreviewVehicle.isRequiredForMission = false;
+                    showroomPreviewVehicle.Delete();
+                } catch { }
+            }
+            showroomPreviewVehicle = null;
+            showroomActiveModel = "";
+
+            try {
+                Vehicle v = World.CreateVehicle(m, new Vector3(showroomSpotPos.X, showroomSpotPos.Y, showroomSpotPos.Z + 0.35f));
+                // Liberar inmediatamente la reserva del modelo en streaming para no saturar la memoria de vehiculos de GTA IV.
+                try { GTA.Native.Function.Call("MARK_MODEL_AS_NO_LONGER_NEEDED", modelHash); } catch { }
+                if (!Exists(v)) return;
+
+                v.isRequiredForMission = true;
+                v.DoorLock = DoorLock.ImpossibleToOpen;
+                try { GTA.Native.Function.Call("SET_CAR_COLLISION", v, false); } catch { }
+                try { GTA.Native.Function.Call("SET_CAR_CAN_BE_DAMAGED", v, false); } catch { }
+                try { GTA.Native.Function.Call("SET_VEHICLE_DIRT_LEVEL", v, 0.0f); } catch { }
+                try { GTA.Native.Function.Call("SET_CAR_HEADING", v, showroomHeading); } catch { }
+                try { GTA.Native.Function.Call("FREEZE_CAR_POSITION", v, true); } catch { }
+                try { v.EngineRunning = true; } catch { }
+
+                showroomPreviewVehicle = v;
+                showroomActiveModel = modelName;
+                ApplyShowroomPreviewColor();
+                ProbeShowroomVehicleExtraPresets(v);
+                PositionShowroomCameraForVehicle(v);
+            } catch {
+                try { GTA.Native.Function.Call("MARK_MODEL_AS_NO_LONGER_NEEDED", modelHash); } catch { }
+                showroomPreviewVehicle = null;
+                showroomActiveModel = "";
+            }
+        }
+
+        private void UpdateVehicleShowroomPreview(double deltaMs) {
+            if (!menuOpen || menuView != "fixer_vehicles") {
+                StopVehicleShowroomPreview(true);
+                return;
+            }
+
+            if (showroomSpotPos == Vector3.Zero) {
+                RequestShowroomPreviewForCurrentMenuSelection(true);
+                return;
+            }
+
+            // 1) Si el usuario cambio de vehiculo en la lista, esperar debounce corto y pedir carga asincrona.
+            if (!string.IsNullOrEmpty(showroomDesiredModel)
+                && !string.Equals(showroomActiveModel, showroomDesiredModel, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(showroomLoadingModelName, showroomDesiredModel, StringComparison.OrdinalIgnoreCase)) {
+                if (showroomSwitchDebounceMs > 0.0) {
+                    showroomSwitchDebounceMs = Math.Max(0.0, showroomSwitchDebounceMs - deltaMs);
+                }
+                if (showroomSwitchDebounceMs <= 0.0) {
+                    BeginAsyncShowroomModelLoad(showroomDesiredModel);
+                }
+            }
+
+            // 2) Comprobar carga asincrona sin bloquear el juego: solo spawnea cuando HAS_MODEL_LOADED == true.
+            if (showroomLoadingModelHash != 0) {
+                showroomLoadingElapsedMs += deltaMs;
+                bool loaded = false;
+                try { loaded = GTA.Native.Function.Call<bool>("HAS_MODEL_LOADED", showroomLoadingModelHash); } catch { }
+                if (loaded) {
+                    int readyHash = showroomLoadingModelHash;
+                    string readyName = showroomLoadingModelName;
+                    showroomLoadingModelHash = 0;
+                    showroomLoadingModelName = "";
+                    showroomLoadingElapsedMs = 0.0;
+                    try {
+                        Model m = new Model(readyHash);
+                        SpawnLoadedShowroomVehicle(m, readyName, readyHash);
+                    } catch {
+                        try { GTA.Native.Function.Call("MARK_MODEL_AS_NO_LONGER_NEEDED", readyHash); } catch { }
+                    }
+                } else if (showroomLoadingElapsedMs >= 3500.0) {
+                    ReleasePendingShowroomModel();
+                }
+            }
+
+            if (Exists(showroomPreviewVehicle)) {
+                // Rotacion lenta 360 grados estilo concesionario (~24 grados/seg).
+                showroomHeading = (showroomHeading + (24.0f * (float)(deltaMs / 1000.0))) % 360.0f;
+                try {
+                    GTA.Native.Function.Call("SET_CAR_HEADING", showroomPreviewVehicle, showroomHeading);
+                } catch { }
+            }
+        }
+
+        private void StopVehicleShowroomPreview(bool destroyCamera) {
+            ReleasePendingShowroomModel();
+            if (destroyCamera && showroomCamera != null) {
+                try { if (showroomCamera.isActive) showroomCamera.Deactivate(); } catch { }
+                try { showroomCamera.Delete(); } catch { }
+                showroomCamera = null;
+                showroomSpotPos = Vector3.Zero;
+            }
+            if (Exists(showroomPreviewVehicle)) {
+                try {
+                    showroomPreviewVehicle.isRequiredForMission = false;
+                    showroomPreviewVehicle.Delete();
+                } catch { }
+            }
+            showroomPreviewVehicle = null;
+            showroomActiveModel = "";
+            showroomDesiredModel = "";
+            showroomSwitchDebounceMs = 0.0;
+            showroomExtraPresets.Clear();
+            showroomExtraPresetLabels.Clear();
+            showroomExtraPresetIndex = 0;
         }
 
         private VehicleColorOption GetSelectedVehicleColor() {
@@ -329,10 +1001,11 @@ namespace PaidBodyguardsMod {
             return vehicleColorPalette[selectedVehicleColorIndex];
         }
 
-        private int GetPersonalVehicleTradeInValue() {
-            if (personalVehicle == null || !personalVehicle.HasVehicle || personalVehicle.BaseValue <= 0) return 0;
-            int pct = personalVehicle.IsDestroyed ? Math.Max(15, vehicleTradeInPct / 2) : vehicleTradeInPct;
-            return (int)Math.Round(personalVehicle.BaseValue * (pct / 100.0));
+        private int GetPersonalVehicleTradeInValue(int slot) {
+            PersonalVehicleData pv = GetPersonalSlot(slot);
+            if (pv == null || !pv.HasVehicle || pv.BaseValue <= 0) return 0;
+            int pct = pv.IsDestroyed ? Math.Max(15, vehicleTradeInPct / 2) : vehicleTradeInPct;
+            return (int)Math.Round(pv.BaseValue * (pct / 100.0));
         }
 
         private void BuyPersonalVehicleFromRecruiter(FixerZone zone, VehicleCatalogItem item) {
@@ -342,57 +1015,65 @@ namespace PaidBodyguardsMod {
                 return;
             }
 
-            int tradeIn = GetPersonalVehicleTradeInValue();
+            int slot = GetPersonalVehicleSlotForBike(item.IsBike);
+            PersonalVehicleData prevData = GetPersonalSlot(slot);
+            int tradeIn = GetPersonalVehicleTradeInValue(slot);
             int netCost = Math.Max(0, item.BasePrice - tradeIn);
             if (!CanAfford(netCost)) return;
 
             Player.Money -= netCost;
+            bool capturedHasExtras = Exists(showroomPreviewVehicle) && string.Equals(showroomActiveModel, item.ModelName, StringComparison.OrdinalIgnoreCase);
+            int capturedExtrasMask = capturedHasExtras ? ReadVehicleExtrasMask(showroomPreviewVehicle) : 0;
+            StopVehicleShowroomPreview(true);
 
-            bool hadPrevUnloadedParked = (personalVehicle != null && personalVehicle.HasVehicle && !personalVehicle.IsDestroyed
-                && personalVehicle.HasLastParkedPos && !Exists(activePersonalVehicle));
-            string prevModelName = hadPrevUnloadedParked ? personalVehicle.ModelName : "";
-            int prevColor1 = hadPrevUnloadedParked ? personalVehicle.Color1Index : -1;
-            float prevParkX = hadPrevUnloadedParked ? personalVehicle.LastParkedX : 0.0f;
-            float prevParkY = hadPrevUnloadedParked ? personalVehicle.LastParkedY : 0.0f;
-            float prevParkZ = hadPrevUnloadedParked ? personalVehicle.LastParkedZ : 0.0f;
+            bool hadPrevUnloadedParked = (prevData != null && prevData.HasVehicle && !prevData.IsDestroyed
+                && prevData.HasLastParkedPos && !Exists(activePersonalVehicles[slot]));
+            string prevModelName = hadPrevUnloadedParked ? prevData.ModelName : "";
+            int prevColor1 = hadPrevUnloadedParked ? prevData.Color1Index : -1;
+            float prevParkX = hadPrevUnloadedParked ? prevData.LastParkedX : 0.0f;
+            float prevParkY = hadPrevUnloadedParked ? prevData.LastParkedY : 0.0f;
+            float prevParkZ = hadPrevUnloadedParked ? prevData.LastParkedZ : 0.0f;
 
-            // Eliminar instancia fisica anterior si existia (regla de vehiculo unico).
-            SafeDeleteBlip(personalVehicleBlip);
-            personalVehicleBlip = null;
-            if (Exists(activePersonalVehicle)) {
+            // Eliminar instancia fisica anterior solo de ESTE slot (coche o moto); el otro slot permanece intacto.
+            SafeDeleteBlip(personalVehicleBlips[slot]);
+            personalVehicleBlips[slot] = null;
+            if (Exists(activePersonalVehicles[slot])) {
                 try {
-                    if (!Player.Character.isInVehicle(activePersonalVehicle)) {
-                        activePersonalVehicle.isRequiredForMission = false;
-                        activePersonalVehicle.Delete();
+                    if (!Player.Character.isInVehicle(activePersonalVehicles[slot])) {
+                        activePersonalVehicles[slot].isRequiredForMission = false;
+                        activePersonalVehicles[slot].Delete();
                     } else {
-                        activePersonalVehicle.isRequiredForMission = false;
-                        activePersonalVehicle.NoLongerNeeded();
+                        activePersonalVehicles[slot].isRequiredForMission = false;
+                        activePersonalVehicles[slot].NoLongerNeeded();
                     }
                 } catch { }
             }
-            activePersonalVehicle = null;
+            activePersonalVehicles[slot] = null;
 
             VehicleColorOption col = GetSelectedVehicleColor();
-            personalVehicle = new PersonalVehicleData();
-            personalVehicle.HasVehicle = true;
-            personalVehicle.ModelName = item.ModelName;
-            personalVehicle.DisplayName = item.DisplayName;
-            personalVehicle.BaseValue = item.BasePrice;
-            personalVehicle.Color1Index = col.Color.Index;
-            personalVehicle.Color2Index = col.Color.Index;
-            personalVehicle.SpecularIndex = col.Color.Index;
-            personalVehicle.IsBike = item.IsBike;
-            personalVehicle.IsDestroyed = false;
-            personalVehicle.EngineHealth = 1000.0f;
-            personalVehicle.BodyHealth = 1000;
+            PersonalVehicleData fresh = new PersonalVehicleData();
+            fresh.HasVehicle = true;
+            fresh.ModelName = item.ModelName;
+            fresh.DisplayName = item.DisplayName;
+            fresh.BaseValue = item.BasePrice;
+            fresh.Color1Index = col.Color.Index;
+            fresh.Color2Index = col.Color.Index;
+            fresh.SpecularIndex = col.Color.Index;
+            fresh.HasSavedExtras = capturedHasExtras;
+            fresh.ExtrasMask = capturedExtrasMask;
+            fresh.IsBike = item.IsBike;
+            fresh.IsDestroyed = false;
+            fresh.EngineHealth = 1000.0f;
+            fresh.BodyHealth = 1000;
             if (hadPrevUnloadedParked && !string.IsNullOrEmpty(prevModelName)) {
-                personalVehicle.PendingDuplicateCleanup = true;
-                personalVehicle.CleanupModelName = prevModelName;
-                personalVehicle.CleanupColor1Index = prevColor1;
-                personalVehicle.CleanupPosX = prevParkX;
-                personalVehicle.CleanupPosY = prevParkY;
-                personalVehicle.CleanupPosZ = prevParkZ;
+                fresh.PendingDuplicateCleanup = true;
+                fresh.CleanupModelName = prevModelName;
+                fresh.CleanupColor1Index = prevColor1;
+                fresh.CleanupPosX = prevParkX;
+                fresh.CleanupPosY = prevParkY;
+                fresh.CleanupPosZ = prevParkZ;
             }
+            personalVehicles[slot] = fresh;
 
             CloseMenu();
 
@@ -407,7 +1088,7 @@ namespace PaidBodyguardsMod {
             string tradeNote = (tradeIn > 0) ? (L(" (intercambio -$", " (trade-in -$") + tradeIn + ")") : "";
             ShowMessage(L("Comprado: ", "Purchased: ") + item.DisplayName + " (-$" + netCost + ")" + tradeNote, 3600);
 
-            RequestPersonalVehicleDelivery(true);
+            RequestPersonalVehicleDelivery(slot, true);
         }
 
         private GuardContact FindBestDeliveryContact() {
@@ -421,57 +1102,59 @@ namespace PaidBodyguardsMod {
             return fallback;
         }
 
-        private void RequestPersonalVehicleDelivery(bool fromPurchase) {
-            if (personalVehicle == null || !personalVehicle.HasVehicle) {
-                ShowMessage(L("No tienes vehiculo personal. Compra uno en cualquier Reclutador.", "You don't own a personal vehicle. Buy one from any Recruiter."), 3200);
+        private void RequestPersonalVehicleDelivery(int slot, bool fromPurchase) {
+            PersonalVehicleData pv = GetPersonalSlot(slot);
+            if (pv == null || !pv.HasVehicle) {
+                string typeText = (slot == PersonalSlotBike) ? L("moto personal", "personal bike") : L("coche personal", "personal car");
+                ShowMessage(L("No tienes " + typeText + ". Compra uno en cualquier Reclutador.", "You don't own a " + typeText + ". Buy one from any Recruiter."), 3200);
                 return;
             }
-            if (personalVehicle.IsDestroyed) {
-                int recCost = CalculateVehicleRepairCost(null, personalVehicle.BaseValue, true);
-                ShowMessage(L("Tu " + personalVehicle.DisplayName + " esta DESTRUIDO! Recuperalo por $" + recCost + " en F10 > Vehiculos.", "Your " + personalVehicle.DisplayName + " is DESTROYED! Recover it for $" + recCost + " in F10 > Vehicles."), 3800);
+            if (pv.IsDestroyed) {
+                int recCost = CalculateVehicleRepairCost(null, pv.BaseValue, true);
+                ShowMessage(L("Tu " + pv.DisplayName + " esta DESTRUIDO! Recuperalo por $" + recCost + " en F10 > Vehiculos.", "Your " + pv.DisplayName + " is DESTROYED! Recover it for $" + recCost + " in F10 > Vehicles."), 3800);
                 return;
             }
             if (activeVehicleDelivery != null) {
-                ShowMessage(L("Tu " + personalVehicle.DisplayName + " ya viene en camino.", "Your " + personalVehicle.DisplayName + " is already on the way."), 2600);
+                ShowMessage(L("Ya hay una entrega de vehiculo en camino.", "A vehicle delivery is already on the way."), 2600);
                 return;
             }
 
             Vector3 playerPos = Vector3.Zero;
             try { playerPos = Player.Character.Position; } catch { return; }
 
-            // Antes de spawnear una entrega nueva, verificar si el coche guardado por GTA IV ya esta aparcado cerca (evita duplicados en pisos francos).
-            if (!fromPurchase && !Exists(activePersonalVehicle)) {
-                TryAdoptSavedPersonalVehicle(playerPos, 85.0f);
+            // Antes de spawnear una entrega nueva, verificar si el vehiculo guardado por GTA IV ya esta aparcado cerca (evita duplicados en pisos francos).
+            if (!fromPurchase && !Exists(activePersonalVehicles[slot])) {
+                TryAdoptSavedPersonalVehicle(slot, playerPos, 85.0f);
             }
 
-            if (!fromPurchase && Exists(activePersonalVehicle)) {
+            if (!fromPurchase && Exists(activePersonalVehicles[slot])) {
                 float d = 999f;
-                try { d = activePersonalVehicle.Position.DistanceTo(playerPos); } catch { }
-                if (d <= 65.0f && activePersonalVehicle.isAlive && activePersonalVehicle.isDriveable) {
-                    EnsurePersonalVehicleBlip(activePersonalVehicle);
-                    ShowMessage(L("Tu " + personalVehicle.DisplayName + " ya esta cerca (" + (int)d + "m). Marcado en el mapa.", "Your " + personalVehicle.DisplayName + " is already nearby (" + (int)d + "m). Marked on map."), 3000);
+                try { d = activePersonalVehicles[slot].Position.DistanceTo(playerPos); } catch { }
+                if (d <= 65.0f && activePersonalVehicles[slot].isAlive && activePersonalVehicles[slot].isDriveable) {
+                    EnsurePersonalVehicleBlip(slot, activePersonalVehicles[slot]);
+                    ShowMessage(L("Tu " + pv.DisplayName + " ya esta cerca (" + (int)d + "m). Marcado en el mapa.", "Your " + pv.DisplayName + " is already nearby (" + (int)d + "m). Marked on map."), 3000);
                     return;
                 }
-                // Si estaba abandonado lejos y Niko no va dentro, limpiar instancia previa antes de traerlo.
+                // Si estaba abandonado lejos y Niko no va dentro, limpiar instancia previa de este slot antes de traerlo.
                 try {
-                    if (!Player.Character.isInVehicle(activePersonalVehicle)) {
-                        SafeDeleteBlip(personalVehicleBlip);
-                        personalVehicleBlip = null;
-                        activePersonalVehicle.isRequiredForMission = false;
-                        activePersonalVehicle.Delete();
-                        activePersonalVehicle = null;
+                    if (!Player.Character.isInVehicle(activePersonalVehicles[slot])) {
+                        SafeDeleteBlip(personalVehicleBlips[slot]);
+                        personalVehicleBlips[slot] = null;
+                        activePersonalVehicles[slot].isRequiredForMission = false;
+                        activePersonalVehicles[slot].Delete();
+                        activePersonalVehicles[slot] = null;
                     }
                 } catch { }
-            } else if (!fromPurchase && personalVehicle.HasLastParkedPos) {
-                // Si el jugador pide su coche desde lejos tras recargar partida, limpiar la posicion aparcada anterior
+            } else if (!fromPurchase && pv.HasLastParkedPos) {
+                // Si el jugador pide su vehiculo desde lejos tras recargar partida, limpiar la posicion aparcada anterior
                 // y programar limpieza de cualquier copia vieja en la plaza del piso franco para evitar duplicados.
-                personalVehicle.PendingDuplicateCleanup = true;
-                personalVehicle.CleanupModelName = personalVehicle.ModelName;
-                personalVehicle.CleanupColor1Index = personalVehicle.Color1Index;
-                personalVehicle.CleanupPosX = personalVehicle.LastParkedX;
-                personalVehicle.CleanupPosY = personalVehicle.LastParkedY;
-                personalVehicle.CleanupPosZ = personalVehicle.LastParkedZ;
-                personalVehicle.HasLastParkedPos = false;
+                pv.PendingDuplicateCleanup = true;
+                pv.CleanupModelName = pv.ModelName;
+                pv.CleanupColor1Index = pv.Color1Index;
+                pv.CleanupPosX = pv.LastParkedX;
+                pv.CleanupPosY = pv.LastParkedY;
+                pv.CleanupPosZ = pv.LastParkedZ;
+                pv.HasLastParkedPos = false;
             }
 
             Vector3 spawnPos;
@@ -486,9 +1169,9 @@ namespace PaidBodyguardsMod {
                 return;
             }
 
-            Model vehModel = new Model(personalVehicle.ModelName);
+            Model vehModel = new Model(pv.ModelName);
             if (!vehModel.isValid) {
-                ShowMessage(L("Modelo de vehiculo invalido: ", "Invalid vehicle model: ") + personalVehicle.ModelName, 3000);
+                ShowMessage(L("Modelo de vehiculo invalido: ", "Invalid vehicle model: ") + pv.ModelName, 3000);
                 return;
             }
 
@@ -504,19 +1187,24 @@ namespace PaidBodyguardsMod {
                 veh.PreviouslyOwnedByPlayer = true;
                 veh.Heading = spawnHeading;
                 try { GTA.Native.Function.Call("SET_CAR_ON_GROUND_PROPERLY", veh); } catch { }
-                ApplyPersonalVehicleColors(veh, personalVehicle);
+                ApplyPersonalVehicleColors(veh, pv);
+                if (pv.HasSavedExtras) ApplyVehicleExtrasMask(veh, pv.ExtrasMask);
                 try {
-                    veh.EngineHealth = ClampFloat(personalVehicle.EngineHealth, 350.0f, 1000.0f);
-                    veh.Health = ClampInt(personalVehicle.BodyHealth, 350, 1000);
+                    veh.EngineHealth = ClampFloat(pv.EngineHealth, 350.0f, 1000.0f);
+                    veh.Health = ClampInt(pv.BodyHealth, 350, 1000);
                 } catch { }
 
-                // Regla automatica: si hay hueco en equipo y contacto libre (priorizando Mecanico), lo trae y se une; si no, Mecanico externo.
-                GuardContact chosenContact = (GetRemainingGuardSlots() > 0) ? FindBestDeliveryContact() : null;
+                // En compra nueva (fromPurchase), SIEMPRE lo entrega el Mecanico NPC del concesionario y se va.
+                // En entregas pedidas desde F10 (!fromPurchase), si hay hueco y contacto libre lo trae un companero y se une.
+                GuardContact chosenContact = (!fromPurchase && GetRemainingGuardSlots() > 0) ? FindBestDeliveryContact() : null;
                 bool isExternal = (chosenContact == null);
 
                 if (!isExternal) {
                     Model pm = new Model(chosenContact.ModelHash);
                     driver = SpawnPedWithFallback(pm, spawnPos.Around(2.0f));
+                    if (Exists(driver) && !string.IsNullOrEmpty(chosenContact.AppearanceData)) {
+                        ApplyPedAppearanceString(driver, chosenContact.AppearanceData);
+                    }
                 } else {
                     Model mechModel = new Model("M_Y_Mechanic_02");
                     if (!mechModel.isValid) mechModel = new Model("M_M_Factory_01");
@@ -549,6 +1237,8 @@ namespace PaidBodyguardsMod {
                 }
 
                 PersonalVehicleDelivery del = new PersonalVehicleDelivery();
+                del.SlotIndex = slot;
+                del.FromPurchase = fromPurchase;
                 del.Vehicle = veh;
                 del.Driver = driver;
                 del.DriverContact = chosenContact;
@@ -562,16 +1252,18 @@ namespace PaidBodyguardsMod {
                     if (del.Blip != null && del.Blip.Exists()) {
                         del.Blip.Icon = BlipIcon.Building_Garage;
                         del.Blip.Friendly = true;
-                        SafeSetBlipName(del.Blip, personalVehicle.DisplayName);
+                        SafeSetBlipName(del.Blip, pv.DisplayName);
                     }
                 } catch { }
 
                 activeVehicleDelivery = del;
 
                 if (!isExternal) {
-                    ShowMessage(chosenContact.Name + " (" + chosenContact.RoleName + ")" + L(" te trae tu " + personalVehicle.DisplayName + " y se unira al equipo...", " is bringing your " + personalVehicle.DisplayName + " and joining your squad..."), 4000);
+                    ShowMessage(chosenContact.Name + " (" + chosenContact.RoleName + ")" + L(" te trae tu " + pv.DisplayName + " y se unira al equipo...", " is bringing your " + pv.DisplayName + " and joining your squad..."), 4000);
+                } else if (fromPurchase) {
+                    ShowMessage(L("El Mecanico del concesionario te trae tu nuevo " + pv.DisplayName + "...", "The dealership Mechanic is delivering your new " + pv.DisplayName + "..."), 3800);
                 } else {
-                    ShowMessage(L("El Mecanico externo te trae tu " + personalVehicle.DisplayName + " (equipo lleno / sin contactos libres)...", "External Mechanic is delivering your " + personalVehicle.DisplayName + "..."), 3800);
+                    ShowMessage(L("El Mecanico externo te trae tu " + pv.DisplayName + " (equipo lleno / sin contactos libres)...", "External Mechanic is delivering your " + pv.DisplayName + "..."), 3800);
                 }
             } catch {
                 SafeDeletePed(driver);
@@ -662,13 +1354,16 @@ namespace PaidBodyguardsMod {
             SafeDeleteBlip(d.Blip);
             activeVehicleDelivery = null;
 
-            activePersonalVehicle = d.Vehicle;
+            int slot = (d.SlotIndex == PersonalSlotBike) ? PersonalSlotBike : PersonalSlotCar;
+            PersonalVehicleData pv = GetPersonalSlot(slot);
+
+            activePersonalVehicles[slot] = d.Vehicle;
             try {
-                activePersonalVehicle.isRequiredForMission = true;
-                activePersonalVehicle.PreviouslyOwnedByPlayer = true;
-                activePersonalVehicle.DoorLock = DoorLock.None;
+                activePersonalVehicles[slot].isRequiredForMission = true;
+                activePersonalVehicles[slot].PreviouslyOwnedByPlayer = true;
+                activePersonalVehicles[slot].DoorLock = DoorLock.None;
             } catch { }
-            EnsurePersonalVehicleBlip(activePersonalVehicle);
+            EnsurePersonalVehicleBlip(slot, activePersonalVehicles[slot]);
 
             if (Exists(d.Driver) && !d.Driver.isDead) {
                 if (!d.IsExternalMechanic && d.DriverContact != null && GetRemainingGuardSlots() > 0 && !IsContactActive(d.DriverContact)) {
@@ -681,19 +1376,48 @@ namespace PaidBodyguardsMod {
                         } catch { }
                         ApplyTacticToGuard(ge, currentTactic);
                         GuardBanter(ge, PickBanter(BanterVehicleDeliveryLines), "GENERIC_HI");
-                        ShowMessage(d.DriverContact.Name + L(" entrego tu " + personalVehicle.DisplayName + " y se unio al equipo.", " delivered your " + personalVehicle.DisplayName + " and joined the squad."), 3800);
+                        ShowMessage(d.DriverContact.Name + L(" entrego tu " + pv.DisplayName + " y se unio al equipo.", " delivered your " + pv.DisplayName + " and joined the squad."), 3800);
                     }
                 } else {
+                    string mechLine = PickBanter(d.FromPurchase ? BanterMechanicPurchaseDeliveryLines : BanterMechanicExternalDeliveryLines);
                     try {
                         d.Driver.isRequiredForMission = false;
                         d.Driver.BlockPermanentEvents = false;
                         d.Driver.Task.ClearAll();
                         d.Driver.Task.WanderAround();
-                        d.Driver.SayAmbientSpeech("GENERIC_BYE");
+                        d.Driver.SayAmbientSpeech(d.FromPurchase ? "GENERIC_HI" : "GENERIC_BYE");
                         d.Driver.NoLongerNeeded();
                     } catch { }
-                    ShowMessage(L("Tu " + personalVehicle.DisplayName + " fue entregado por el Mecanico.", "Your " + personalVehicle.DisplayName + " was delivered by the Mechanic."), 3400);
+                    externalDeliveryTalkPed = d.Driver;
+                    externalDeliveryDialogue = mechLine;
+                    externalDeliveryDialogueMs = 4500.0;
+                    cachedExtDeliveryValid = false;
+                    try {
+                        Vector3 dp = d.Driver.Position;
+                        cachedExtDeliveryPos = new Vector3(dp.X, dp.Y, dp.Z + 1.05f);
+                        cachedExtDeliveryValid = true;
+                    } catch { }
+                    ShowMessage(L("Mecanico: \"", "Mechanic: \"") + mechLine + "\"", 4200);
                 }
+            }
+        }
+
+        private void UpdateExternalDeliveryDialogue(double deltaMs) {
+            if (externalDeliveryDialogueMs <= 0.0) return;
+            externalDeliveryDialogueMs -= deltaMs;
+            if (externalDeliveryDialogueMs <= 0.0 || !Exists(externalDeliveryTalkPed) || externalDeliveryTalkPed.isDead) {
+                externalDeliveryDialogueMs = 0.0;
+                externalDeliveryTalkPed = null;
+                externalDeliveryDialogue = "";
+                cachedExtDeliveryValid = false;
+                return;
+            }
+            try {
+                Vector3 p = externalDeliveryTalkPed.Position;
+                cachedExtDeliveryPos = new Vector3(p.X, p.Y, p.Z + 1.05f);
+                cachedExtDeliveryValid = true;
+            } catch {
+                cachedExtDeliveryValid = false;
             }
         }
 
@@ -712,7 +1436,7 @@ namespace PaidBodyguardsMod {
         private bool DoesVehicleMatchPersonalRecord(Vehicle v, string modelName, int expectedColor1, bool requireColorMatch) {
             if (!Exists(v) || string.IsNullOrEmpty(modelName)) return false;
             try { if (!v.isAlive) return false; } catch { return false; }
-            if (IsSameVehicle(v, activePersonalVehicle)) return false;
+            if (IsAnyPersonalVehicle(v)) return false;
             if (IsSameVehicle(v, repairTargetVehicle)) return false;
             if (activeVehicleDelivery != null && IsSameVehicle(v, activeVehicleDelivery.Vehicle)) return false;
             if (activeContract != null) {
@@ -751,23 +1475,24 @@ namespace PaidBodyguardsMod {
             return true;
         }
 
-        private bool TryAdoptSavedPersonalVehicle(Vector3 playerPos, float maxSearchRadius) {
-            if (personalVehicle == null || !personalVehicle.HasVehicle || personalVehicle.IsDestroyed) return false;
-            if (activeVehicleDelivery != null || Exists(activePersonalVehicle)) return false;
+        private bool TryAdoptSavedPersonalVehicle(int slot, Vector3 playerPos, float maxSearchRadius) {
+            PersonalVehicleData pv = GetPersonalSlot(slot);
+            if (pv == null || !pv.HasVehicle || pv.IsDestroyed) return false;
+            if ((activeVehicleDelivery != null && activeVehicleDelivery.SlotIndex == slot) || Exists(activePersonalVehicles[slot])) return false;
 
             Vehicle best = null;
             float bestDist = 9999f;
 
             // 1) Busqueda precisa en la ultima posicion guardada (plaza de aparcamiento del piso franco).
-            if (personalVehicle.HasLastParkedPos) {
-                Vector3 savedPos = new Vector3(personalVehicle.LastParkedX, personalVehicle.LastParkedY, personalVehicle.LastParkedZ);
+            if (pv.HasLastParkedPos) {
+                Vector3 savedPos = new Vector3(pv.LastParkedX, pv.LastParkedY, pv.LastParkedZ);
                 if (playerPos.DistanceTo(savedPos) <= Math.Max(maxSearchRadius, 85.0f)) {
                     try {
                         Vehicle[] nearSaved = World.GetVehicles(savedPos, 18.0f);
                         if (nearSaved != null) {
                             for (int i = 0; i < nearSaved.Length; i++) {
                                 Vehicle cand = nearSaved[i];
-                                if (!DoesVehicleMatchPersonalRecord(cand, personalVehicle.ModelName, personalVehicle.Color1Index, true)) continue;
+                                if (!DoesVehicleMatchPersonalRecord(cand, pv.ModelName, pv.Color1Index, true)) continue;
                                 float d = cand.Position.DistanceTo(savedPos);
                                 if (d < bestDist) {
                                     bestDist = d;
@@ -779,12 +1504,12 @@ namespace PaidBodyguardsMod {
                 }
             }
 
-            // 2) Respaldo para partidas antiguas (sin LastParkedPos aun): si Niko se sube a su coche aparcado del mismo modelo y color.
-            if (!Exists(best) && !personalVehicle.HasLastParkedPos) {
+            // 2) Respaldo para partidas antiguas (sin LastParkedPos aun): si Niko se sube a su vehiculo aparcado del mismo modelo y color.
+            if (!Exists(best) && !pv.HasLastParkedPos) {
                 try {
                     if (Player.Character.isInVehicle()) {
                         Vehicle cur = Player.Character.CurrentVehicle;
-                        if (DoesVehicleMatchPersonalRecord(cur, personalVehicle.ModelName, personalVehicle.Color1Index, true)) {
+                        if (DoesVehicleMatchPersonalRecord(cur, pv.ModelName, pv.Color1Index, true)) {
                             best = cur;
                         }
                     }
@@ -793,31 +1518,32 @@ namespace PaidBodyguardsMod {
 
             if (!Exists(best)) return false;
 
-            activePersonalVehicle = best;
+            activePersonalVehicles[slot] = best;
             try {
-                activePersonalVehicle.isRequiredForMission = true;
-                activePersonalVehicle.PreviouslyOwnedByPlayer = true;
-                activePersonalVehicle.DoorLock = DoorLock.None;
-                Vector3 bp = activePersonalVehicle.Position;
-                personalVehicle.HasLastParkedPos = true;
-                personalVehicle.LastParkedX = bp.X;
-                personalVehicle.LastParkedY = bp.Y;
-                personalVehicle.LastParkedZ = bp.Z;
+                best.isRequiredForMission = true;
+                best.PreviouslyOwnedByPlayer = true;
+                best.DoorLock = DoorLock.None;
+                Vector3 bp = best.Position;
+                pv.HasLastParkedPos = true;
+                pv.LastParkedX = bp.X;
+                pv.LastParkedY = bp.Y;
+                pv.LastParkedZ = bp.Z;
             } catch { }
-            personalVehicle.PendingDuplicateCleanup = false;
-            EnsurePersonalVehicleBlip(activePersonalVehicle);
+            pv.PendingDuplicateCleanup = false;
+            EnsurePersonalVehicleBlip(slot, best);
             return true;
         }
 
-        private void TryCleanupPendingParkedDuplicate(Vector3 playerPos) {
-            if (personalVehicle == null || !personalVehicle.PendingDuplicateCleanup) return;
+        private void TryCleanupPendingParkedDuplicate(int slot, Vector3 playerPos) {
+            PersonalVehicleData pv = GetPersonalSlot(slot);
+            if (pv == null || !pv.PendingDuplicateCleanup) return;
             if (repairStage != RepairStage.None) return;
-            if (string.IsNullOrEmpty(personalVehicle.CleanupModelName)) {
-                personalVehicle.PendingDuplicateCleanup = false;
+            if (string.IsNullOrEmpty(pv.CleanupModelName)) {
+                pv.PendingDuplicateCleanup = false;
                 return;
             }
 
-            Vector3 cleanPos = new Vector3(personalVehicle.CleanupPosX, personalVehicle.CleanupPosY, personalVehicle.CleanupPosZ);
+            Vector3 cleanPos = new Vector3(pv.CleanupPosX, pv.CleanupPosY, pv.CleanupPosZ);
             float distToSpot = playerPos.DistanceTo(cleanPos);
             if (distToSpot > 60.0f) return;
 
@@ -827,7 +1553,7 @@ namespace PaidBodyguardsMod {
                 if (nearSpot != null) {
                     for (int i = 0; i < nearSpot.Length; i++) {
                         Vehicle cand = nearSpot[i];
-                        if (!DoesVehicleMatchPersonalRecord(cand, personalVehicle.CleanupModelName, personalVehicle.CleanupColor1Index, true)) continue;
+                        if (!DoesVehicleMatchPersonalRecord(cand, pv.CleanupModelName, pv.CleanupColor1Index, true)) continue;
                         bool playerInCand = false;
                         try { playerInCand = Player.Character.isInVehicle(cand); } catch { }
                         if (playerInCand) continue;
@@ -842,15 +1568,16 @@ namespace PaidBodyguardsMod {
 
             // Si ya borramos la copia vieja o ya estamos encima de la plaza (<= 22m) y no habia ningun duplicado, limpiar bandera.
             if (deletedAny || distToSpot <= 22.0f) {
-                personalVehicle.PendingDuplicateCleanup = false;
+                pv.PendingDuplicateCleanup = false;
             }
         }
 
-        private bool TryRestoreParkedPersonalVehicle(Vector3 playerPos) {
-            if (personalVehicle == null || !personalVehicle.HasVehicle || personalVehicle.IsDestroyed || !personalVehicle.HasLastParkedPos) return false;
-            if (activeVehicleDelivery != null || Exists(activePersonalVehicle)) return false;
+        private bool TryRestoreParkedPersonalVehicle(int slot, Vector3 playerPos) {
+            PersonalVehicleData pv = GetPersonalSlot(slot);
+            if (pv == null || !pv.HasVehicle || pv.IsDestroyed || !pv.HasLastParkedPos) return false;
+            if ((activeVehicleDelivery != null && activeVehicleDelivery.SlotIndex == slot) || Exists(activePersonalVehicles[slot])) return false;
 
-            Vector3 savedPos = new Vector3(personalVehicle.LastParkedX, personalVehicle.LastParkedY, personalVehicle.LastParkedZ);
+            Vector3 savedPos = new Vector3(pv.LastParkedX, pv.LastParkedY, pv.LastParkedZ);
             if (playerPos.DistanceTo(savedPos) > 75.0f) return false;
 
             // Verificar que el suelo en el aparcamiento ya tenga colision cargada.
@@ -859,11 +1586,13 @@ namespace PaidBodyguardsMod {
             if (gz <= -50.0f) return false;
 
             Vector3 spawnPos = new Vector3(savedPos.X, savedPos.Y, gz + 0.25f);
-            float spawnHeading = personalVehicle.LastParkedHeading;
+            float spawnHeading = pv.LastParkedHeading;
 
             // Si otro vehiculo ya ocupa exactamente la plaza, desplazar suavemente al punto libre cercano sin encimarlos.
+            // Usar radio menor para motos (1.8m) para que coche y moto puedan aparcar lado a lado en el mismo piso franco.
+            float blockRadius = pv.IsBike ? 1.8f : 3.0f;
             try {
-                Vehicle blocking = World.GetClosestVehicle(spawnPos, 3.2f);
+                Vehicle blocking = World.GetClosestVehicle(spawnPos, blockRadius);
                 if (Exists(blocking)) {
                     Vector3 altPos;
                     float altHeading;
@@ -877,24 +1606,25 @@ namespace PaidBodyguardsMod {
             } catch { }
 
             try {
-                Model vehModel = new Model(personalVehicle.ModelName);
+                Model vehModel = new Model(pv.ModelName);
                 if (!vehModel.isValid) return false;
                 Vehicle v = World.CreateVehicle(vehModel, spawnPos);
                 if (!Exists(v)) return false;
                 v.Heading = spawnHeading;
                 try { GTA.Native.Function.Call("SET_CAR_ON_GROUND_PROPERLY", v); } catch { }
-                ApplyPersonalVehicleColors(v, personalVehicle);
+                ApplyPersonalVehicleColors(v, pv);
+                if (pv.HasSavedExtras) ApplyVehicleExtrasMask(v, pv.ExtrasMask);
                 try {
-                    v.EngineHealth = ClampFloat(personalVehicle.EngineHealth, 350.0f, 1000.0f);
-                    v.Health = ClampInt(personalVehicle.BodyHealth, 350, 1000);
+                    v.EngineHealth = ClampFloat(pv.EngineHealth, 350.0f, 1000.0f);
+                    v.Health = ClampInt(pv.BodyHealth, 350, 1000);
                 } catch { }
                 v.isRequiredForMission = true;
                 v.PreviouslyOwnedByPlayer = true;
                 v.DoorLock = DoorLock.None;
 
-                activePersonalVehicle = v;
-                personalVehicle.PendingDuplicateCleanup = false;
-                EnsurePersonalVehicleBlip(activePersonalVehicle);
+                activePersonalVehicles[slot] = v;
+                pv.PendingDuplicateCleanup = false;
+                EnsurePersonalVehicleBlip(slot, v);
                 return true;
             } catch {
                 return false;
@@ -902,7 +1632,8 @@ namespace PaidBodyguardsMod {
         }
 
         private void UpdatePersonalVehicleState(double deltaMs) {
-            if (personalVehicle == null || !personalVehicle.HasVehicle) return;
+            bool anyOwned = GetPersonalSlot(PersonalSlotCar).HasVehicle || GetPersonalSlot(PersonalSlotBike).HasVehicle;
+            if (!anyOwned) return;
             personalVehScanMs += deltaMs;
             if (personalVehScanMs < 500.0) return;
             personalVehScanMs = 0.0;
@@ -910,88 +1641,104 @@ namespace PaidBodyguardsMod {
             Vector3 playerPos = Vector3.Zero;
             try { playerPos = Player.Character.Position; } catch { }
 
+            for (int slot = 0; slot < 2; slot++) {
+                UpdatePersonalVehicleSlotState(slot, playerPos);
+            }
+        }
+
+        private void UpdatePersonalVehicleSlotState(int slot, Vector3 playerPos) {
+            PersonalVehicleData pv = GetPersonalSlot(slot);
+            if (pv == null || !pv.HasVehicle) return;
+
             // Limpiar copia duplicada pendiente en piso franco si Niko vuelve a pasar por alli.
-            if (personalVehicle.PendingDuplicateCleanup && playerPos != Vector3.Zero) {
-                TryCleanupPendingParkedDuplicate(playerPos);
+            if (pv.PendingDuplicateCleanup && playerPos != Vector3.Zero) {
+                TryCleanupPendingParkedDuplicate(slot, playerPos);
             }
 
-            if (!Exists(activePersonalVehicle)) {
-                SafeDeleteBlip(personalVehicleBlip);
-                personalVehicleBlip = null;
-                activePersonalVehicle = null;
-                // Al recargar partida: primero adoptar si ya existe en el mundo; si GTA IV no lo guardo por ser coche de script,
+            Vehicle activeVeh = activePersonalVehicles[slot];
+            if (!Exists(activeVeh)) {
+                SafeDeleteBlip(personalVehicleBlips[slot]);
+                personalVehicleBlips[slot] = null;
+                activePersonalVehicles[slot] = null;
+                // Al recargar partida: primero adoptar si ya existe en el mundo; si GTA IV no lo guardo por ser vehiculo de script,
                 // restaurarlo exactamente donde quedo aparcado al acercarse (cero duplicados).
-                if (!personalVehicle.IsDestroyed && activeVehicleDelivery == null && playerPos != Vector3.Zero) {
-                    if (!TryAdoptSavedPersonalVehicle(playerPos, 75.0f)) {
-                        TryRestoreParkedPersonalVehicle(playerPos);
+                bool deliveringThisSlot = (activeVehicleDelivery != null && activeVehicleDelivery.SlotIndex == slot);
+                if (!pv.IsDestroyed && !deliveringThisSlot && playerPos != Vector3.Zero) {
+                    if (!TryAdoptSavedPersonalVehicle(slot, playerPos, 75.0f)) {
+                        TryRestoreParkedPersonalVehicle(slot, playerPos);
                     }
                 }
                 return;
             }
 
-            if (personalVehicle.IsDestroyed) return;
+            if (pv.IsDestroyed) return;
 
             bool dead = false;
             bool inWater = false;
             try {
-                if (!activePersonalVehicle.isAlive || activePersonalVehicle.isOnFire || activePersonalVehicle.EngineHealth <= -350.0f) {
+                if (!activeVeh.isAlive || activeVeh.isOnFire || activeVeh.EngineHealth <= -350.0f) {
                     dead = true;
                 }
                 if (!dead) {
-                    inWater = GTA.Native.Function.Call<bool>("IS_CAR_IN_WATER", activePersonalVehicle);
+                    inWater = GTA.Native.Function.Call<bool>("IS_CAR_IN_WATER", activeVeh);
                 }
             } catch { }
 
             if (dead || inWater) {
-                personalVehicle.IsDestroyed = true;
-                personalVehicle.EngineHealth = 0.0f;
-                personalVehicle.BodyHealth = 0;
-                personalVehicle.HasLastParkedPos = false;
-                SafeDeleteBlip(personalVehicleBlip);
-                personalVehicleBlip = null;
-                try { activePersonalVehicle.isRequiredForMission = false; } catch { }
-                int recCost = CalculateVehicleRepairCost(null, personalVehicle.BaseValue, true);
-                ShowMessage(L("Tu " + personalVehicle.DisplayName + " fue DESTRUIDO! Llama al taller para recuperarlo ($" + recCost + ") en F10 > Vehiculos.", "Your " + personalVehicle.DisplayName + " was DESTROYED! Recover it ($" + recCost + ") in F10 > Vehicles."), 5000);
+                pv.IsDestroyed = true;
+                pv.EngineHealth = 0.0f;
+                pv.BodyHealth = 0;
+                pv.HasLastParkedPos = false;
+                SafeDeleteBlip(personalVehicleBlips[slot]);
+                personalVehicleBlips[slot] = null;
+                try { activeVeh.isRequiredForMission = false; } catch { }
+                int recCost = CalculateVehicleRepairCost(null, pv.BaseValue, true);
+                ShowMessage(L("Tu " + pv.DisplayName + " fue DESTRUIDO! Llama al taller para recuperarlo ($" + recCost + ") en F10 > Vehiculos.", "Your " + pv.DisplayName + " was DESTROYED! Recover it ($" + recCost + ") in F10 > Vehicles."), 5000);
                 return;
             }
 
             try {
-                personalVehicle.EngineHealth = ClampFloat(activePersonalVehicle.EngineHealth, 0.0f, 1000.0f);
-                personalVehicle.BodyHealth = ClampInt(activePersonalVehicle.Health, 0, 1000);
-                Vector3 vPos = activePersonalVehicle.Position;
-                personalVehicle.HasLastParkedPos = true;
-                personalVehicle.LastParkedX = vPos.X;
-                personalVehicle.LastParkedY = vPos.Y;
-                personalVehicle.LastParkedZ = vPos.Z;
-                personalVehicle.LastParkedHeading = activePersonalVehicle.Heading;
-                int curC1 = activePersonalVehicle.Color.Index;
-                if (curC1 >= 0) personalVehicle.Color1Index = curC1;
+                pv.EngineHealth = ClampFloat(activeVeh.EngineHealth, 0.0f, 1000.0f);
+                pv.BodyHealth = ClampInt(activeVeh.Health, 0, 1000);
+                Vector3 vPos = activeVeh.Position;
+                pv.HasLastParkedPos = true;
+                pv.LastParkedX = vPos.X;
+                pv.LastParkedY = vPos.Y;
+                pv.LastParkedZ = vPos.Z;
+                pv.LastParkedHeading = activeVeh.Heading;
+                int curC1 = activeVeh.Color.Index;
+                if (curC1 >= 0) pv.Color1Index = curC1;
+                if (!pv.HasSavedExtras) {
+                    pv.ExtrasMask = ReadVehicleExtrasMask(activeVeh);
+                    pv.HasSavedExtras = true;
+                }
             } catch { }
-            EnsurePersonalVehicleBlip(activePersonalVehicle);
+            EnsurePersonalVehicleBlip(slot, activeVeh);
         }
 
-        private void RecoverDestroyedPersonalVehicle() {
-            if (personalVehicle == null || !personalVehicle.HasVehicle || !personalVehicle.IsDestroyed) return;
-            int cost = CalculateVehicleRepairCost(null, personalVehicle.BaseValue, true);
+        private void RecoverDestroyedPersonalVehicle(int slot) {
+            PersonalVehicleData pv = GetPersonalSlot(slot);
+            if (pv == null || !pv.HasVehicle || !pv.IsDestroyed) return;
+            int cost = CalculateVehicleRepairCost(null, pv.BaseValue, true);
             if (!CanAfford(cost)) return;
 
             Player.Money -= cost;
-            personalVehicle.IsDestroyed = false;
-            personalVehicle.EngineHealth = 1000.0f;
-            personalVehicle.BodyHealth = 1000;
-            personalVehicle.HasLastParkedPos = false;
+            pv.IsDestroyed = false;
+            pv.EngineHealth = 1000.0f;
+            pv.BodyHealth = 1000;
+            pv.HasLastParkedPos = false;
 
-            if (Exists(activePersonalVehicle)) {
+            if (Exists(activePersonalVehicles[slot])) {
                 try {
-                    activePersonalVehicle.isRequiredForMission = false;
-                    activePersonalVehicle.Delete();
+                    activePersonalVehicles[slot].isRequiredForMission = false;
+                    activePersonalVehicles[slot].Delete();
                 } catch { }
-                activePersonalVehicle = null;
+                activePersonalVehicles[slot] = null;
             }
-            SafeDeleteBlip(personalVehicleBlip);
-            personalVehicleBlip = null;
+            SafeDeleteBlip(personalVehicleBlips[slot]);
+            personalVehicleBlips[slot] = null;
 
-            ShowMessage(L("Taller: tu " + personalVehicle.DisplayName + " fue reconstruido (-$" + cost + "). Ya puedes pedir que te lo traigan.", "Shop: your " + personalVehicle.DisplayName + " has been rebuilt (-$" + cost + "). Ready for delivery."), 4200);
+            ShowMessage(L("Taller: tu " + pv.DisplayName + " fue reconstruido (-$" + cost + "). Ya puedes pedir que te lo traigan.", "Shop: your " + pv.DisplayName + " has been rebuilt (-$" + cost + "). Ready for delivery."), 4200);
         }
 
         // =========================================================================
@@ -1015,7 +1762,7 @@ namespace PaidBodyguardsMod {
                 return;
             }
 
-            int extCost = CalculateVehicleRepairCost(target, (target == activePersonalVehicle ? personalVehicle.BaseValue : 0), false);
+            int extCost = CalculateVehicleRepairCost(target, GetPersonalVehicleBaseValueForEntity(target), false);
             if (extCost <= 0) {
                 ShowMessage(L("El vehiculo esta en buen estado, no necesita reparacion.", "This vehicle is in good shape and doesn't need repairs."), 2400);
             } else {
@@ -1057,7 +1804,7 @@ namespace PaidBodyguardsMod {
                     ShowMessage(mech.Contact.Name + L(" no tiene kits de reparacion. Recargalos en un Reclutador.", " is out of repair kits. Refill them at a Recruiter."), 3000);
                     return;
                 }
-                int fullCost = CalculateVehicleRepairCost(targetVeh, (targetVeh == activePersonalVehicle ? personalVehicle.BaseValue : 0), false);
+                int fullCost = CalculateVehicleRepairCost(targetVeh, GetPersonalVehicleBaseValueForEntity(targetVeh), false);
                 partsCost = Math.Max(60, (int)Math.Round(fullCost * 0.35));
                 if (!CanAfford(partsCost)) return;
             }
@@ -1065,7 +1812,7 @@ namespace PaidBodyguardsMod {
             repairIsExternal = false;
             repairGuard = mech;
             repairTargetVehicle = targetVeh;
-            repairTargetLockedByUs = !IsSameVehicle(targetVeh, activePersonalVehicle);
+            repairTargetLockedByUs = !IsAnyPersonalVehicle(targetVeh);
             if (repairTargetLockedByUs) {
                 try { targetVeh.isRequiredForMission = true; } catch { }
             }
@@ -1112,7 +1859,7 @@ namespace PaidBodyguardsMod {
                 ShowMessage(L("Deten el coche antes de llamar al Mecanico externo.", "Stop the car before calling the external Mechanic."), 2600);
                 return;
             }
-            int cost = CalculateVehicleRepairCost(targetVeh, (targetVeh == activePersonalVehicle ? personalVehicle.BaseValue : 0), false);
+            int cost = CalculateVehicleRepairCost(targetVeh, GetPersonalVehicleBaseValueForEntity(targetVeh), false);
             if (cost <= 0) {
                 ShowMessage(L("Este vehiculo no necesita reparacion.", "This vehicle doesn't need repair."), 2200);
                 return;
@@ -1175,7 +1922,7 @@ namespace PaidBodyguardsMod {
                 repairExternalPed = mechPed;
                 repairExternalVan = van;
                 repairTargetVehicle = targetVeh;
-                repairTargetLockedByUs = !IsSameVehicle(targetVeh, activePersonalVehicle);
+                repairTargetLockedByUs = !IsAnyPersonalVehicle(targetVeh);
                 if (repairTargetLockedByUs) {
                     try { targetVeh.isRequiredForMission = true; } catch { }
                 }
@@ -1318,10 +2065,14 @@ namespace PaidBodyguardsMod {
                 v.Wash();
             } catch { }
 
-            if (IsSameVehicle(v, activePersonalVehicle) && personalVehicle != null && personalVehicle.HasVehicle) {
-                personalVehicle.EngineHealth = 1000.0f;
-                personalVehicle.BodyHealth = 1000;
-                personalVehicle.IsDestroyed = false;
+            int pSlot = FindPersonalVehicleSlotForEntity(v);
+            if (pSlot >= 0) {
+                PersonalVehicleData pv = GetPersonalSlot(pSlot);
+                if (pv != null && pv.HasVehicle) {
+                    pv.EngineHealth = 1000.0f;
+                    pv.BodyHealth = 1000;
+                    pv.IsDestroyed = false;
+                }
             }
         }
 
@@ -1357,7 +2108,7 @@ namespace PaidBodyguardsMod {
 
         private void FinishEngineRepairWork(Ped mechPed) {
             CompleteVehicleRepair(repairTargetVehicle);
-            if (repairTargetLockedByUs && Exists(repairTargetVehicle) && !IsSameVehicle(repairTargetVehicle, activePersonalVehicle)) {
+            if (repairTargetLockedByUs && Exists(repairTargetVehicle) && !IsAnyPersonalVehicle(repairTargetVehicle)) {
                 try { repairTargetVehicle.isRequiredForMission = false; } catch { }
             }
             repairTargetLockedByUs = false;
@@ -1518,7 +2269,7 @@ namespace PaidBodyguardsMod {
                 if (!IsBikeVehicle(repairTargetVehicle)) {
                     try { GTA.Native.Function.Call("SHUT_CAR_DOOR", repairTargetVehicle, 4); } catch { }
                 }
-                if (repairTargetLockedByUs && !IsSameVehicle(repairTargetVehicle, activePersonalVehicle)) {
+                if (repairTargetLockedByUs && !IsAnyPersonalVehicle(repairTargetVehicle)) {
                     try { repairTargetVehicle.isRequiredForMission = false; } catch { }
                 }
             }
@@ -1584,7 +2335,7 @@ namespace PaidBodyguardsMod {
         // =========================================================================
 
         private void BuildFixerVehiclesMenuEntries() {
-            AddMenuEntry(L("< Volver", "< Back"), L("Volver al menu del Reclutador.", "Return to Recruiter menu."), true, () => NavigateMenuTo("fixer_main"));
+            AddMenuEntry(L("< Volver", "< Back"), L("Volver al menu del Reclutador.", "Return to Recruiter menu."), true, () => NavigateMenuTo("fixer_main"), System.Drawing.Color.FromArgb(255, 200, 212, 226));
             if (activeFixerZone == null) return;
 
             FixerZone zone = activeFixerZone;
@@ -1594,36 +2345,62 @@ namespace PaidBodyguardsMod {
                 return;
             }
 
+            int playerCash = cachedMenuPlayerMoney;
+            try {
+                playerCash = Player.Money;
+                cachedMenuPlayerMoney = playerCash;
+            } catch { }
+
             VehicleColorOption col = GetSelectedVehicleColor();
             string colorName = useEnglish ? col.NameEn : col.NameEs;
-            int tradeIn = GetPersonalVehicleTradeInValue();
+            PersonalVehicleData carSlot = GetPersonalSlot(PersonalSlotCar);
+            PersonalVehicleData bikeSlot = GetPersonalSlot(PersonalSlotBike);
+            int carTradeIn = GetPersonalVehicleTradeInValue(PersonalSlotCar);
+            int bikeTradeIn = GetPersonalVehicleTradeInValue(PersonalSlotBike);
+
+            StringBuilder colorInfo = new StringBuilder();
+            colorInfo.Append(L("Usa Izquierda / Derecha (o NumPad4 / NumPad6) para cambiar el color antes de comprar.\nGaraje: Niko puede tener 1 coche y 1 moto personal a la vez.\nConsejo: puedes elegir el lugar exacto de esta vista previa 3D en F10 > Ajustes del mod > Fijar punto de showroom.", "Use Left / Right (or NumPad4 / NumPad6) to change paint color before buying.\nGarage: Niko can own 1 personal car and 1 personal bike at once.\nTip: set your own 3D showroom spot anytime via F10 > Mod Settings > Set showroom spot here."));
+            if (carSlot.HasVehicle) {
+                colorInfo.Append(L("\n\nCoche actual: ", "\n\nCurrent car: ") + carSlot.DisplayName + L(" (intercambio: -$", " (trade-in: -$") + carTradeIn + ")");
+            }
+            if (bikeSlot.HasVehicle) {
+                colorInfo.Append(L("\nMoto actual: ", "\nCurrent bike: ") + bikeSlot.DisplayName + L(" (intercambio: -$", " (trade-in: -$") + bikeTradeIn + ")");
+            }
 
             AddMenuEntry(
                 L("Color elegido: < ", "Selected color: < ") + colorName + " >",
-                L("Usa Izquierda / Derecha (o NumPad4 / NumPad6) para cambiar el color antes de comprar.\nRegla: Niko solo puede tener 1 vehiculo personal a la vez.", "Use Left / Right (or NumPad4 / NumPad6) to change paint color before buying.\nRule: Niko can own only 1 personal vehicle at a time.")
-                    + (personalVehicle.HasVehicle ? (L("\n\nVehiculo actual: ", "\n\nCurrent vehicle: ") + personalVehicle.DisplayName + L(" (valor de intercambio: -$", " (trade-in value: -$") + tradeIn + ")") : ""),
+                colorInfo.ToString(),
                 false,
                 null,
-                System.Drawing.Color.FromArgb(255, 255, 225, 130));
+                GetColorSwatchDisplayColor(col.Color));
 
             for (int i = 0; i < list.Count; i++) {
                 VehicleCatalogItem item = list[i];
+                int itemSlot = GetPersonalVehicleSlotForBike(item.IsBike);
+                PersonalVehicleData slotData = GetPersonalSlot(itemSlot);
+                int tradeIn = GetPersonalVehicleTradeInValue(itemSlot);
                 int netCost = Math.Max(0, item.BasePrice - tradeIn);
-                bool ownedSame = personalVehicle.HasVehicle && string.Equals(personalVehicle.ModelName, item.ModelName, StringComparison.OrdinalIgnoreCase);
+                bool ownedSame = slotData.HasVehicle && string.Equals(slotData.ModelName, item.ModelName, StringComparison.OrdinalIgnoreCase);
+                bool affordable = (playerCash >= netCost);
                 string tag = ownedSame ? L(" [ACTUAL]", " [OWNED]") : "";
-                string label = item.DisplayName + " ($" + netCost + ")" + tag;
+                string label = item.DisplayName + " ($" + netCost.ToString("N0", CultureInfo.InvariantCulture) + ")" + tag;
 
                 StringBuilder info = new StringBuilder();
                 info.AppendLine(item.DisplayName + " — " + item.Category);
-                info.AppendLine(L("Precio de catalogo: $", "Catalog price: $") + item.BasePrice);
-                if (tradeIn > 0) {
-                    info.AppendLine(L("Descuento intercambio (" + personalVehicle.DisplayName + "): -$" + tradeIn, "Trade-in credit (" + personalVehicle.DisplayName + "): -$" + tradeIn));
-                    info.AppendLine(L("Total a pagar: $", "Net price: $") + netCost);
+                string specs = BuildVehicleSpecsBlock(item);
+                if (!string.IsNullOrEmpty(specs)) {
+                    info.AppendLine(specs);
                 }
-                info.AppendLine(L("Color: ", "Color: ") + colorName + L(" (Izq/Der para cambiar)", " (Left/Right to change)"));
-                info.AppendLine(L("Recuperacion si se destruye: $", "Destroyed recovery fee: $") + CalculateVehicleRepairCost(null, item.BasePrice, true));
-                info.AppendLine();
-                info.Append(L("Al comprar, el vehiculo llega conducido hasta ti (por un companero libre o el Mecanico externo).", "Upon purchase, the vehicle is driven right to you (by a free squad member or external Mechanic)."));
+                if (tradeIn > 0) {
+                    info.AppendLine(L("Catalogo: $", "Catalog: $") + item.BasePrice + L(" | Intercambio: -$", " | Trade-in: -$") + tradeIn + L(" | Total: $", " | Net: $") + netCost);
+                } else {
+                    info.AppendLine(L("Precio: $", "Price: $") + item.BasePrice + L(" | Recuperacion destruido: $", " | Destroyed recovery: $") + CalculateVehicleRepairCost(null, item.BasePrice, true));
+                }
+                info.Append(L("Color: ", "Color: ") + colorName + L(" (Izq/Der cambia en vivo)", " (Left/Right live preview)"));
+
+                System.Drawing.Color rowCol = ownedSame
+                    ? System.Drawing.Color.FromArgb(255, 130, 255, 160)
+                    : (affordable ? System.Drawing.Color.FromArgb(255, 245, 250, 255) : System.Drawing.Color.FromArgb(255, 190, 155, 155));
 
                 VehicleCatalogItem captured = item;
                 AddMenuEntry(
@@ -1631,67 +2408,90 @@ namespace PaidBodyguardsMod {
                     info.ToString(),
                     true,
                     () => BuyPersonalVehicleFromRecruiter(zone, captured),
-                    ownedSame ? System.Drawing.Color.FromArgb(255, 160, 255, 160) : System.Drawing.Color.White,
-                    personalVehicle.HasVehicle);
+                    rowCol,
+                    slotData.HasVehicle);
+            }
+        }
+
+        private void AddPersonalVehicleSlotMenuEntries(int slot) {
+            PersonalVehicleData pv = GetPersonalSlot(slot);
+            bool isBikeSlot = (slot == PersonalSlotBike);
+            string slotTag = isBikeSlot ? L("[MOTO] ", "[BIKE] ") : L("[COCHE] ", "[CAR] ");
+
+            if (pv == null || !pv.HasVehicle) {
+                AddMenuEntry(
+                    slotTag + (isBikeSlot ? L("Sin moto personal", "No personal bike") : L("Sin coche personal", "No personal car")),
+                    isBikeSlot
+                        ? L("Todavia no tienes moto personal.\nVisita cualquier Reclutador en el mapa y compra una moto en 'Vehiculos' (no reemplaza tu coche).", "You don't own a personal bike yet.\nVisit any Recruiter on the map and buy a bike in 'Vehicles' (does not replace your car).")
+                        : L("Todavia no tienes coche personal.\nVisita cualquier Reclutador en el mapa y compra un coche en 'Vehiculos' (no reemplaza tu moto).", "You don't own a personal car yet.\nVisit any Recruiter on the map and buy a car in 'Vehicles' (does not replace your bike)."),
+                    false,
+                    null,
+                    System.Drawing.Color.FromArgb(255, 215, 190, 135));
+                return;
+            }
+
+            Vehicle activeVeh = activePersonalVehicles[slot];
+            string statusText = pv.IsDestroyed
+                ? L("DESTRUIDO (requiere recuperacion)", "DESTROYED (needs recovery)")
+                : (Exists(activeVeh)
+                    ? L("En la ciudad (marcado en el mapa)", "In the world (marked on map)")
+                    : (pv.HasLastParkedPos
+                        ? L("Aparcado (reaparece al acercarte o pide entrega)", "Parked (restores nearby or call delivery)")
+                        : L("En garaje (listo para entrega)", "In garage (ready for delivery)")));
+
+            StringBuilder stInfo = new StringBuilder();
+            stInfo.AppendLine(L("Slot: ", "Slot: ") + (isBikeSlot ? L("Moto personal", "Personal bike") : L("Coche personal", "Personal car")));
+            stInfo.AppendLine(L("Modelo: ", "Model: ") + pv.DisplayName + " ($" + pv.BaseValue.ToString("N0", CultureInfo.InvariantCulture) + ")");
+            stInfo.AppendLine(L("Estado: ", "Status: ") + statusText);
+            if (!pv.IsDestroyed) {
+                int hpPct = ClampInt((int)Math.Round(pv.EngineHealth / 10.0f), 0, 100);
+                stInfo.AppendLine(L("Motor: ", "Engine: ") + hpPct + "%");
+                if (pv.HasLastParkedPos) {
+                    stInfo.AppendLine(L("Coords aparcado: ", "Parked coords: ") + pv.LastParkedX.ToString("0", CultureInfo.InvariantCulture) + ", " + pv.LastParkedY.ToString("0", CultureInfo.InvariantCulture));
+                }
+            }
+            stInfo.AppendLine(L("Ranura guardada: ", "Save slot: ") + activeRosterSlot);
+
+            AddMenuEntry(
+                slotTag + pv.DisplayName + " [" + (pv.IsDestroyed ? L("DESTRUIDO", "DESTROYED") : L("OK", "OK")) + "]",
+                stInfo.ToString(),
+                false,
+                null,
+                pv.IsDestroyed ? System.Drawing.Color.FromArgb(255, 255, 130, 130) : System.Drawing.Color.FromArgb(255, 160, 240, 255));
+
+            int capturedSlot = slot;
+            if (pv.IsDestroyed) {
+                int recCost = CalculateVehicleRepairCost(null, pv.BaseValue, true);
+                AddMenuEntry(
+                    (isBikeSlot ? L("  Recuperar moto destruida ($", "  Recover destroyed bike ($") : L("  Recuperar coche destruido ($", "  Recover destroyed car ($")) + recCost.ToString("N0", CultureInfo.InvariantCulture) + ")",
+                    L("Paga al taller para reconstruir tu " + pv.DisplayName + " (" + destroyedRecoveryPct + "% del valor real) y volver a tenerlo disponible.", "Pay the shop to rebuild your " + pv.DisplayName + " (" + destroyedRecoveryPct + "% of real value) so you can call it again."),
+                    true,
+                    () => { RecoverDestroyedPersonalVehicle(capturedSlot); BuildMenuEntries(); },
+                    System.Drawing.Color.FromArgb(255, 255, 200, 110),
+                    true);
+            } else {
+                GuardContact deliveryMate = (GetRemainingGuardSlots() > 0) ? FindBestDeliveryContact() : null;
+                string whoText = (deliveryMate != null)
+                    ? (L("Lo traera ", "Delivered by ") + deliveryMate.Name + " (" + deliveryMate.RoleName + ")" + L(" y se unira al equipo.", " who will join your squad."))
+                    : L("Equipo lleno o sin contactos libres: lo traera el Mecanico externo y luego se ira.", "Squad full or no free contacts: external Mechanic will deliver it and leave.");
+                AddMenuEntry(
+                    isBikeSlot ? L("  Pedir entrega de mi moto", "  Call my bike delivery") : L("  Pedir entrega de mi coche", "  Call my car delivery"),
+                    whoText + L("\n(No borra ni mueve tu otro vehiculo personal aparcado.)", "\n(Does not delete or move your other parked personal vehicle.)"),
+                    true,
+                    () => { CloseMenu(); RequestPersonalVehicleDelivery(capturedSlot, false); },
+                    System.Drawing.Color.FromArgb(255, 140, 255, 165));
             }
         }
 
         private void BuildPersonalVehicleSubmenuEntries() {
             AddMenuEntry(L("< Volver", "< Back"), L("Volver al menu de Vehiculos.", "Return to Vehicles menu."), true, () => NavigateMenuTo("vehiculos"));
 
-            if (personalVehicle == null || !personalVehicle.HasVehicle) {
-                AddMenuEntry(
-                    L("Sin vehiculo personal", "No personal vehicle"),
-                    L("Todavia no has comprado un vehiculo propio.\nVisita cualquier Reclutador en el mapa y entra en 'Vehiculos (Comprar coche propio)'.", "You don't own a personal vehicle yet.\nVisit any Recruiter on the map and open 'Vehicles (Buy personal car)'."),
-                    false,
-                    null,
-                    System.Drawing.Color.FromArgb(255, 220, 190, 130));
-            } else {
-                string statusText = personalVehicle.IsDestroyed
-                    ? L("DESTRUIDO (requiere recuperacion)", "DESTROYED (needs recovery)")
-                    : (Exists(activePersonalVehicle) ? L("En la ciudad (marcado en el mapa)", "In the world (marked on map)") : L("En garaje (listo para entrega)", "In garage (ready for delivery)"));
-
-                StringBuilder stInfo = new StringBuilder();
-                stInfo.AppendLine(L("Modelo: ", "Model: ") + personalVehicle.DisplayName + " ($" + personalVehicle.BaseValue + ")");
-                stInfo.AppendLine(L("Estado: ", "Status: ") + statusText);
-                if (!personalVehicle.IsDestroyed) {
-                    int hpPct = ClampInt((int)Math.Round(personalVehicle.EngineHealth / 10.0f), 0, 100);
-                    stInfo.AppendLine(L("Motor: ", "Engine: ") + hpPct + "%");
-                }
-                stInfo.AppendLine(L("Ranura guardada: ", "Save slot: ") + activeRosterSlot);
-                AddMenuEntry(
-                    personalVehicle.DisplayName + " [" + (personalVehicle.IsDestroyed ? L("DESTRUIDO", "DESTROYED") : L("OK", "OK")) + "]",
-                    stInfo.ToString(),
-                    false,
-                    null,
-                    personalVehicle.IsDestroyed ? System.Drawing.Color.FromArgb(255, 255, 130, 130) : System.Drawing.Color.FromArgb(255, 160, 240, 255));
-
-                if (personalVehicle.IsDestroyed) {
-                    int recCost = CalculateVehicleRepairCost(null, personalVehicle.BaseValue, true);
-                    AddMenuEntry(
-                        L("Recuperar vehiculo destruido ($", "Recover destroyed vehicle ($") + recCost + ")",
-                        L("Paga al taller para reconstruir tu " + personalVehicle.DisplayName + " (" + destroyedRecoveryPct + "% del valor real) y volver a tenerlo disponible.", "Pay the shop to rebuild your " + personalVehicle.DisplayName + " (" + destroyedRecoveryPct + "% of real value) so you can call it again."),
-                        true,
-                        () => { RecoverDestroyedPersonalVehicle(); BuildMenuEntries(); },
-                        System.Drawing.Color.FromArgb(255, 255, 200, 110),
-                        true);
-                } else {
-                    GuardContact deliveryMate = (GetRemainingGuardSlots() > 0) ? FindBestDeliveryContact() : null;
-                    string whoText = (deliveryMate != null)
-                        ? (L("Lo traera ", "Delivered by ") + deliveryMate.Name + " (" + deliveryMate.RoleName + ")" + L(" y se unira al equipo.", " who will join your squad."))
-                        : L("Equipo lleno o sin contactos libres: lo traera el Mecanico externo y luego se ira.", "Squad full or no free contacts: external Mechanic will deliver it and leave.");
-                    AddMenuEntry(
-                        L("Pedir entrega de mi vehiculo", "Call personal vehicle delivery"),
-                        whoText,
-                        true,
-                        () => { CloseMenu(); RequestPersonalVehicleDelivery(false); },
-                        System.Drawing.Color.FromArgb(255, 140, 255, 165));
-                }
-            }
+            AddPersonalVehicleSlotMenuEntries(PersonalSlotCar);
+            AddPersonalVehicleSlotMenuEntries(PersonalSlotBike);
 
             Vehicle target = GetPlayerTargetVehicleForRepair();
             GuardEntry mechGuard = FindActiveMechanicGuard(false);
-            int extCost = Exists(target) ? CalculateVehicleRepairCost(target, (target == activePersonalVehicle ? personalVehicle.BaseValue : 0), false) : 0;
+            int extCost = Exists(target) ? CalculateVehicleRepairCost(target, GetPersonalVehicleBaseValueForEntity(target), false) : 0;
 
             if (mechGuard != null) {
                 int partsFallback = (extCost > 0) ? Math.Max(60, (int)Math.Round(extCost * 0.35)) : 0;

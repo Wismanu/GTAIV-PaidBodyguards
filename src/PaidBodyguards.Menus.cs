@@ -20,6 +20,8 @@ namespace PaidBodyguardsMod {
         }
 
         internal void CloseMenu() {
+            StopVehicleShowroomPreview(true);
+            StopGuardShowroomPreview(true);
             menuOpen = false;
             menuView = "main";
             confirmPendingIndex = -1;
@@ -51,11 +53,18 @@ namespace PaidBodyguardsMod {
             menuSelectedIndex = (menuSelectedIndex + delta) % count;
             if (menuSelectedIndex < 0) menuSelectedIndex += count;
             confirmPendingIndex = -1;
+            if (menuOpen && menuView == "fixer_vehicles") {
+                RequestShowroomPreviewForCurrentMenuSelection(false);
+            } else if (menuOpen && (menuView == "fixer_hire" || menuView == "fixer_skin_group" || menuView == "fixer_skin")) {
+                RequestGuardShowroomPreviewForSelection(false);
+            }
         }
 
         private void ExecuteSelectedMenuEntry() {
-            RefreshMenuEntryInfo();
-            if (menuEntries.Count <= 0) return;
+            if (menuEntries.Count <= 0) {
+                RefreshMenuEntryInfo();
+                if (menuEntries.Count <= 0) return;
+            }
             if (menuSelectedIndex < 0 || menuSelectedIndex >= menuEntries.Count) menuSelectedIndex = 0;
 
             MenuEntry entry = menuEntries[menuSelectedIndex];
@@ -71,14 +80,17 @@ namespace PaidBodyguardsMod {
             }
             confirmPendingIndex = -1;
 
+            int genBefore = menuBuildGeneration;
             try {
                 entry.Execute();
             } catch (Exception ex) {
                 ShowMessage("Menu: error al ejecutar: " + ex.Message, 3000);
             }
 
-            // Refrescar textos dinamicos tras la accion.
-            RefreshMenuEntryInfo();
+            // Solo reconstruir el menu si sigue abierto y la accion no lo reconstruyo ya (evita 2-3 reconstrucciones redundantes).
+            if (menuOpen && menuBuildGeneration == genBefore) {
+                RefreshMenuEntryInfo();
+            }
             if (menuSelectedIndex >= menuEntries.Count) menuSelectedIndex = Math.Max(0, menuEntries.Count - 1);
         }
 
@@ -106,6 +118,8 @@ namespace PaidBodyguardsMod {
         private GTA.Font menuBodyFont = null;
         private GTA.Font menuHintFont = null;
         private GTA.Font menuInfoFont = null;
+        private GTA.Font menuCardTitleFont = null;
+        private GTA.Font menuCardSmallFont = null;
 
 
         internal void RefreshMenuEntryInfo() {
@@ -145,6 +159,8 @@ namespace PaidBodyguardsMod {
                 BuildFixerMainMenuEntries();
             } else if (menuView == "fixer_hire") {
                 BuildFixerHireMenuEntries();
+            } else if (menuView == "fixer_skin_group") {
+                BuildFixerSkinGroupMenuEntries();
             } else if (menuView == "fixer_skin") {
                 BuildFixerSkinMenuEntries();
             } else if (menuView == "fixer_supplies") {
@@ -173,16 +189,44 @@ namespace PaidBodyguardsMod {
             if (menuSelectedIndex < 0) menuSelectedIndex = 0;
 
             // Publicar snapshot atomico para OnPerFrameDrawing (hilo D3D) y cachear barra de estado sin nativas por frame.
+            menuBuildGeneration++;
             menuEntriesSnapshot = menuEntries.ToArray();
             cachedMenuStatusLine = BuildMenuStatusLine();
             menuStatusRefreshMs = 0.0;
         }
 
         private void NavigateMenuTo(string view) {
+            bool wasVeh = (menuView == "fixer_vehicles");
+            bool wasGuard = (menuView == "fixer_hire" || menuView == "fixer_skin_group" || menuView == "fixer_skin");
+            bool isVeh = (view == "fixer_vehicles");
+            bool isGuard = (view == "fixer_hire" || view == "fixer_skin_group" || view == "fixer_skin");
+
+            if (wasVeh && !isVeh) {
+                StopVehicleShowroomPreview(!isGuard);
+            }
+            if (wasGuard && !isGuard) {
+                StopGuardShowroomPreview(!isVeh);
+            }
             menuView = view;
             menuSelectedIndex = 0;
+            if (view == "fixer_skin_group") {
+                List<SkinGroup> grps = GetSkinGroupsForTier(fixerSelectedTier);
+                if (grps != null && fixerSelectedSkinGroupIndex >= 0 && fixerSelectedSkinGroupIndex < grps.Count) {
+                    menuSelectedIndex = 1 + fixerSelectedSkinGroupIndex;
+                }
+            } else if (view == "fixer_skin") {
+                int selSk = GetSelectedSkinIndexInGroup(fixerSelectedTier, fixerSelectedSkinGroupIndex);
+                if (selSk >= 0) {
+                    menuSelectedIndex = 1 + selSk;
+                }
+            }
             confirmPendingIndex = -1;
             BuildMenuEntries();
+            if (menuOpen && isVeh) {
+                RequestShowroomPreviewForCurrentMenuSelection(true);
+            } else if (menuOpen && isGuard) {
+                RequestGuardShowroomPreviewForSelection(true);
+            }
         }
 
         private void AddMenuEntry(string label, string info, bool isAction, Action execute) {
@@ -212,17 +256,17 @@ namespace PaidBodyguardsMod {
             string equipoLabel = L("Equipo (", "Squad (") + activeGuards.Count + "/" + maxGuards + ")";
             string agendaLabel = L("Agenda (", "Roster (") + reserveCount + ")";
 
-            AddMenuEntry(equipoLabel, L("Guardias activos, stats, arsenal y ordenes individuales.", "Active guards, stats, loadout, and individual orders."), true, () => NavigateMenuTo("equipo"));
-            AddMenuEntry(agendaLabel, L("Contactos en reserva (Enter llamar, Supr borrar). Incapacitados: ", "Reserve contacts (Enter call, Del delete). Incapacitated: ") + incapCount + ".", true, () => NavigateMenuTo("agenda"));
-            AddMenuEntry(L("Ordenes y Combate", "Orders & Combat"), L("Tactica global, estilo de combate, formacion, curacion, estabilizar, reagrupar y despedir.", "Global tactic, combat style, formation, healing, stabilize, regroup, and dismiss."), true, () => NavigateMenuTo("acciones"));
-            AddMenuEntry(L("Vehiculos", "Vehicles"), L("Asientos, poner conductor, retomar volante, velocidad normal/rapida y waypoint.", "Seats, assign driver, take wheel, normal/fast driving, and waypoint."), true, () => NavigateMenuTo("vehiculos"));
-            AddMenuEntry(L("Ajustes del mod", "Mod Settings"), L("HUD, disciplina de fuego, comentarios, auto-reagrupe, economia de misiones y desbugear.", "HUD, fire discipline, banter, auto-regroup, mission economy, and unbug."), true, () => NavigateMenuTo("ajustes"));
-            AddMenuEntry(L("Info y Controles", "Info & Controls"), L("Resumen del equipo, registro de caidos en combate (" + fallenRoster.Count + ") y teclas rapidas.\nPara contratar o comprar suministros, visita un Reclutador (icono de persona en el mapa).", "Squad summary, fallen memorial (" + fallenRoster.Count + "), and hotkeys.\nVisit a Recruiter (person icon on map) to hire crew, buy gear, or take jobs."), true, () => NavigateMenuTo("info"));
+            AddMenuEntry(equipoLabel, L("Guardias activos, stats, arsenal y ordenes individuales.", "Active guards, stats, loadout, and individual orders."), true, () => NavigateMenuTo("equipo"), activeGuards.Count > 0 ? System.Drawing.Color.FromArgb(255, 140, 255, 165) : System.Drawing.Color.FromArgb(255, 245, 250, 255));
+            AddMenuEntry(agendaLabel, L("Contactos en reserva (Enter marcar/llamar, Supr borrar).\nIncapacitados: ", "Reserve contacts (Enter toggle/call, Del delete).\nIncapacitated: ") + incapCount, true, () => NavigateMenuTo("agenda"), System.Drawing.Color.FromArgb(255, 155, 232, 255));
+            AddMenuEntry(L("Ordenes y Combate", "Orders & Combat"), L("Tactica global, estilo de combate, formacion, curacion, estabilizar, reagrupar y despedir.", "Global tactic, combat style, formation, healing, stabilize, regroup, and dismiss."), true, () => NavigateMenuTo("acciones"), System.Drawing.Color.FromArgb(255, 255, 222, 130));
+            AddMenuEntry(L("Vehiculos", "Vehicles"), L("Tu coche y tu moto personal (entrega, recuperacion, reparacion con Mecanico), asientos, conductor y conduccion al waypoint.", "Your personal car & bike (delivery, recovery, Mechanic repair), seats, driver swap, and waypoint chauffeur."), true, () => NavigateMenuTo("vehiculos"), System.Drawing.Color.FromArgb(255, 145, 235, 255));
+            AddMenuEntry(L("Ajustes del mod", "Mod Settings"), L("HUD, disciplina de fuego/vehiculos, comentarios, auto-reagrupe, economia progresiva, zonas de showroom 3D/encargos y actualizaciones.", "HUD, fire/vehicle discipline, banter, auto-regroup, progressive economy, 3D showroom/contract spots, and updates."), true, () => NavigateMenuTo("ajustes"), System.Drawing.Color.FromArgb(255, 222, 232, 252));
+            AddMenuEntry(L("Info y Controles", "Info & Controls"), L("Resumen del equipo, registro de caidos en combate (" + fallenRoster.Count + ") y teclas rapidas.\nPara contratar o comprar vehiculos/suministros, visita un Reclutador (icono de persona en el mapa).", "Squad summary, fallen memorial (" + fallenRoster.Count + "), and hotkeys.\nVisit a Recruiter (person icon on map) to hire crew, buy vehicles/gear, or take jobs."), true, () => NavigateMenuTo("info"), System.Drawing.Color.FromArgb(255, 195, 222, 242));
             if (IsUpdateAvailableOrArmed()) {
                 string updLabel = L("Actualizacion", "Update") + GetUpdateShortBadge();
                 AddMenuEntry(updLabel, L("Hay una nueva version de PaidBodyguards disponible en GitHub.\nPulsa Enter para ver novedades, descargar y aplicar al cerrar GTA IV o abrir el navegador.", "A new PaidBodyguards version is available on GitHub.\nPress Enter to view changelog, download & apply on exit, or open browser."), true, () => { updatesMenuReturnView = "main"; NavigateMenuTo("updates"); }, System.Drawing.Color.FromArgb(255, 255, 225, 105));
             }
-            AddMenuEntry(L("Cerrar", "Close"), L("Cerrar el menu (F10 / Esc).", "Close menu (F10 / Esc)."), true, CloseMenu);
+            AddMenuEntry(L("Cerrar", "Close"), L("Cerrar el menu (F10 / Esc).", "Close menu (F10 / Esc)."), true, CloseMenu, System.Drawing.Color.FromArgb(255, 225, 175, 170));
         }
 
         private void BuildAgendaMenuEntries() {
@@ -237,7 +281,7 @@ namespace PaidBodyguardsMod {
                 if (!valid) agendaQueuedContactIds.RemoveAt(k);
             }
 
-            AddMenuEntry(L("< Volver", "< Back"), L("Volver al menu principal (Esc/Backspace).", "Return to main menu (Esc/Backspace)."), true, () => NavigateMenuTo("main"));
+            AddMenuEntry(L("< Volver", "< Back"), L("Volver al menu principal (Esc/Backspace).", "Return to main menu (Esc/Backspace)."), true, () => NavigateMenuTo("main"), System.Drawing.Color.FromArgb(255, 200, 212, 226));
             AddMenuEntry(L("Ranura de guardado: ", "Save slot: ") + activeRosterSlot, L("Cada ranura de GTA IV (SGTA4xx) guarda su propia agenda independiente.\nPulsa Enter para cambiar manualmente a la agenda de otra ranura guardada.", "Each GTA IV save slot (SGTA4xx) stores its own independent roster.\nPress Enter to manually switch to another saved slot's roster."), true, () => NavigateMenuTo("agenda_slots"), System.Drawing.Color.FromArgb(255, 160, 235, 255));
 
             if (res.Count == 0) {
@@ -394,58 +438,89 @@ namespace PaidBodyguardsMod {
             StartCallContactBatch(batch);
         }
 
+        private System.Drawing.Color GetToggleRowColor(bool enabled) {
+            return enabled ? System.Drawing.Color.FromArgb(255, 155, 255, 178) : System.Drawing.Color.FromArgb(255, 215, 172, 172);
+        }
+
+        private System.Drawing.Color GetTacticRowColor(TacticMode mode) {
+            if (mode == TacticMode.Hold) return System.Drawing.Color.FromArgb(255, 255, 210, 120);
+            if (mode == TacticMode.Aggressive) return System.Drawing.Color.FromArgb(255, 255, 130, 125);
+            if (mode == TacticMode.Passive) return System.Drawing.Color.FromArgb(255, 195, 205, 220);
+            return System.Drawing.Color.FromArgb(255, 145, 232, 255);
+        }
+
         private void BuildAccionesMenuEntries() {
-            AddMenuEntry(L("< Volver", "< Back"), L("Volver al menu principal.", "Return to main menu."), true, () => NavigateMenuTo("main"));
-            AddMenuEntry(L("Tactica global: ", "Global tactic: ") + GetTacticLabel(currentTactic), L("Seguir: escolta reactiva (no disparan a desarmados).\nDefender: perimetro fijo con cobertura.\nAgresivo: ofensiva proactiva (atacan primero).\nPasivo: arma guardada, cero disparos (incluso con 2+ estrellas).\nTecla rapida: ", "Follow: reactive escort (never shoot unarmed).\nHold: fixed perimeter with cover.\nAggressive: proactive offense (engage first).\nPassive: holstered, zero fire (even at 2+ stars).\nHotkey: ") + keyTactic + ".", true, () => { CycleTactic(); BuildMenuEntries(); });
-            AddMenuEntry(L("Estilo de combate: ", "Combat style: ") + GetCombatStyleLabel(combatStyle), L("Cicla el estilo de pelea del equipo: Ambos / A distancia / Melee. Tecla rapida: ", "Cycle squad combat style: Both / Ranged / Melee. Hotkey: ") + keyCombatStyle + ".", true, () => { CycleCombatStyle(); BuildMenuEntries(); });
-            AddMenuEntry(L("Formacion equipo: ", "Squad formation: ") + GetFormationLabel(), L("Cicla la formacion nativa del grupo (Auto / 0-4). Aplica a la tactica Seguir.", "Cycle native group formation (Auto / 0-4). Applies to Follow."), true, CycleGroupFormation);
-            AddMenuEntry(L("Reagrupar equipo (desatascar)", "Regroup squad (unstuck)"), L("Trae a todos los guardias activos cerca de ti (o los sube a tu coche si hay espacio). Util si se quedan trabados.", "Brings all active guards next to you (or into your vehicle). Useful if stuck."), true, () => { CloseMenu(); RegroupGuards(-1); });
-            AddMenuEntry(L("Pedir curacion (medico/elite)", "Request healing (medic/elite)"), L("Solicita curacion medica a distancia. Tecla rapida: ", "Request field healing from a Medic/Elite. Hotkey: ") + keyMedicHeal + ".", true, () => TryStartMedicHeal(false));
-            AddMenuEntry(L("Curar equipo", "Heal squad"), L("Un medico o elite cura a alguien (tu o guardia mas herido). Tecla rapida: ", "A medic/elite heals wounded squad members. Hotkey: ") + keyHeal + ".", true, TryHealSquad);
-            AddMenuEntry(L("Estabilizar guardia caido", "Stabilize downed guard"), L("Estabiliza al guardia caido cercano para que no muera (incapacitado 15 min). Tecla rapida: ", "Stabilize a nearby downed guard so they survive (incapacitated 15 min). Hotkey: ") + keyRevive + ".", true, TryPlayerRevive);
-            AddMenuEntry(L("Despedir seleccionado", "Dismiss selected"), L("Despide al guardaespaldas seleccionado/cercano (vuelve a la agenda). Tecla: ", "Dismiss selected/closest guard back to roster. Hotkey: ") + keyDismiss + ".", true, DismissClosestGuard, System.Drawing.Color.FromArgb(255, 255, 160, 120), true);
-            AddMenuEntry(L("Despedir todos", "Dismiss all"), L("Despide a todos los guardaespaldas activos (vuelven a la agenda).", "Dismiss all active guards back to your roster."), true, DismissAllGuards, System.Drawing.Color.FromArgb(255, 255, 160, 120), true);
+            AddMenuEntry(L("< Volver", "< Back"), L("Volver al menu principal.", "Return to main menu."), true, () => NavigateMenuTo("main"), System.Drawing.Color.FromArgb(255, 200, 212, 226));
+            AddMenuEntry(L("Tactica global: ", "Global tactic: ") + GetTacticLabel(currentTactic), L("Seguir: escolta reactiva (no disparan a desarmados).\nDefender: perimetro fijo con cobertura.\nAgresivo: ofensiva proactiva (atacan primero).\nPasivo: arma guardada, cero disparos (incluso con 2+ estrellas).\nTecla rapida: ", "Follow: reactive escort (never shoot unarmed).\nHold: fixed perimeter with cover.\nAggressive: proactive offense (engage first).\nPassive: holstered, zero fire (even at 2+ stars).\nHotkey: ") + keyTactic + ".", true, () => { CycleTactic(); BuildMenuEntries(); }, GetTacticRowColor(currentTactic));
+            AddMenuEntry(L("Estilo de combate: ", "Combat style: ") + GetCombatStyleLabel(combatStyle), L("Cicla el estilo de pelea del equipo: Ambos / A distancia / Melee.\nTecla rapida: ", "Cycle squad combat style: Both / Ranged / Melee.\nHotkey: ") + keyCombatStyle + ".", true, () => { CycleCombatStyle(); BuildMenuEntries(); }, System.Drawing.Color.FromArgb(255, 255, 224, 135));
+            AddMenuEntry(L("Formacion equipo: ", "Squad formation: ") + GetFormationLabel(), L("Cicla la formacion nativa del grupo (Auto / 0-4). Aplica a la tactica Seguir.", "Cycle native group formation (Auto / 0-4). Applies to Follow."), true, CycleGroupFormation, System.Drawing.Color.FromArgb(255, 225, 238, 252));
+            AddMenuEntry(L("Reagrupar equipo (desatascar)", "Regroup squad (unstuck)"), L("Trae a todos los guardias activos cerca de ti (o los sube a tu coche si hay espacio). Util si se quedan trabados.", "Brings all active guards next to you (or into your vehicle). Useful if stuck."), true, () => { CloseMenu(); RegroupGuards(-1); }, System.Drawing.Color.FromArgb(255, 160, 235, 255));
+            AddMenuEntry(L("Pedir curacion (medico/elite)", "Request healing (medic/elite)"), L("Solicita curacion medica a distancia.\nTecla rapida: ", "Request field healing from a Medic/Elite.\nHotkey: ") + keyMedicHeal + ".", true, () => TryStartMedicHeal(false), System.Drawing.Color.FromArgb(255, 145, 255, 175));
+            AddMenuEntry(L("Curar equipo", "Heal squad"), L("Un medico o elite cura a alguien (tu o guardia mas herido).\nTecla rapida: ", "A medic/elite heals wounded squad members.\nHotkey: ") + keyHeal + ".", true, TryHealSquad, System.Drawing.Color.FromArgb(255, 145, 255, 175));
+            AddMenuEntry(L("Estabilizar guardia caido", "Stabilize downed guard"), L("Estabiliza al guardia caido cercano para que no muera (incapacitado 15 min).\nTecla rapida: ", "Stabilize a nearby downed guard so they survive (incapacitated 15 min).\nHotkey: ") + keyRevive + ".", true, TryPlayerRevive, System.Drawing.Color.FromArgb(255, 255, 215, 125));
+            AddMenuEntry(L("Despedir seleccionado", "Dismiss selected"), L("Despide al guardaespaldas seleccionado/cercano (vuelve a la agenda).\nTecla rapida: ", "Dismiss selected/closest guard back to roster.\nHotkey: ") + keyDismiss + ".", true, DismissClosestGuard, System.Drawing.Color.FromArgb(255, 255, 165, 125), true);
+            AddMenuEntry(L("Despedir todos", "Dismiss all"), L("Despide a todos los guardaespaldas activos (vuelven a la agenda).", "Dismiss all active guards back to your roster."), true, DismissAllGuards, System.Drawing.Color.FromArgb(255, 255, 165, 125), true);
             if (activeContract != null) {
                 AddMenuEntry(L("Cancelar encargo actual", "Cancel active contract"), L("Abandona el encargo en curso (", "Abandon current contract (") + activeContract.LocationLabel + ").", true, () => { CancelActiveContract(L("Encargo cancelado.", "Contract cancelled.")); BuildMenuEntries(); }, System.Drawing.Color.FromArgb(255, 255, 130, 130), true);
             }
         }
 
         private void BuildVehiculosMenuEntries() {
-            AddMenuEntry(L("< Volver", "< Back"), L("Volver al menu principal.", "Return to main menu."), true, () => NavigateMenuTo("main"));
-            string pvTag = (personalVehicle != null && personalVehicle.HasVehicle)
-                ? (" (" + personalVehicle.DisplayName + (personalVehicle.IsDestroyed ? L(" - DESTRUIDO", " - DESTROYED") : "") + ")")
-                : L(" (sin coche)", " (none)");
-            AddMenuEntry(L("Mi vehiculo personal", "My personal vehicle") + pvTag, L("Ver estado de tu vehiculo unico, pedir que te lo traigan (companero o Mecanico), recuperarlo si se destruyo o llamar al Mecanico externo.", "Check your personal vehicle status, call delivery (guard or Mechanic), recover if destroyed, or call external Mechanic."), true, () => NavigateMenuTo("personal_vehicle"), System.Drawing.Color.FromArgb(255, 150, 240, 255));
-            AddMenuEntry(L("Reparar vehiculo actual (Mecanico)", "Repair current vehicle (Mechanic)"), L("Pide a tu companero Mecanico activo que abra el capo y repare el coche detenido. Tecla rapida: ", "Ask your active Mechanic guard to pop the hood and repair the stopped vehicle. Hotkey: ") + keyMechanicRepair + ".", true, () => { CloseMenu(); TryMechanicRepairHotkey(); }, System.Drawing.Color.FromArgb(255, 165, 255, 185));
-            AddMenuEntry(L("Cambiar asiento", "Switch seat"), L("Mueve al guardia seleccionado (o uno del coche) al siguiente asiento libre. Tecla: ", "Move selected guard to the next free passenger seat. Hotkey: ") + keyChangeSeat + ".", true, () => { CloseMenu(); TryChangeSeat(); });
-            AddMenuEntry(L("Poner guardia como conductor", "Set guard as driver"), L("Intercambia asientos y pone al guardia seleccionado al volante. Tecla: ", "Swap seats and put selected guard at the wheel. Hotkey: ") + keyMakeDriver + ".", true, () => { CloseMenu(); TryMakeDriverHotkey(); });
-            AddMenuEntry(L("Tomar el volante", "Take the wheel"), L("Vuelves al asiento de conductor y el guardia pasa a pasajero. Tecla: ", "Return to driver seat and move guard to passenger. Hotkey: ") + keyTakeWheel + ".", true, () => { CloseMenu(); TryTakeWheelHotkey(); });
-            AddMenuEntry(L("Conducir al waypoint", "Drive to waypoint"), L("El guardia conductor conduce al punto marcado en el mapa. Tecla: ", "Guard driver drives to your map waypoint. Hotkey: ") + keyDriveWaypoint + ".", true, () => { CloseMenu(); TryDriveSelectedToWaypoint(); });
-            AddMenuEntry(L("Velocidad conduccion: ", "Driving speed: ") + (fastDrivingMode ? L("Rapida", "Fast") : "Normal"), L("Alterna entre conduccion normal (respeta trafico) y rapida (estilo taxi apurado). Tecla: ", "Toggle normal (obeys traffic) vs fast (rush taxi style) driving. Hotkey: ") + keyDriveSpeed + ".", true, () => { ToggleDrivingSpeed(); BuildMenuEntries(); });
-            AddMenuEntry(L("Cancelar conduccion", "Cancel driving"), L("Detiene la conduccion al waypoint del guardia seleccionado.", "Stop waypoint driving for the selected guard."), true, () => { CancelSelectedGuardDriving(true); BuildMenuEntries(); });
+            AddMenuEntry(L("< Volver", "< Back"), L("Volver al menu principal.", "Return to main menu."), true, () => NavigateMenuTo("main"), System.Drawing.Color.FromArgb(255, 200, 212, 226));
+            PersonalVehicleData carSlot = GetPersonalSlot(PersonalSlotCar);
+            PersonalVehicleData bikeSlot = GetPersonalSlot(PersonalSlotBike);
+            string pvTag;
+            if (carSlot.HasVehicle && bikeSlot.HasVehicle) {
+                pvTag = " (" + L("Coche + Moto", "Car + Bike") + ")";
+            } else if (carSlot.HasVehicle) {
+                pvTag = " (" + carSlot.DisplayName + (carSlot.IsDestroyed ? L(" - DESTRUIDO", " - DESTROYED") : "") + ")";
+            } else if (bikeSlot.HasVehicle) {
+                pvTag = " (" + bikeSlot.DisplayName + (bikeSlot.IsDestroyed ? L(" - DESTRUIDA", " - DESTROYED") : "") + ")";
+            } else {
+                pvTag = L(" (ninguno)", " (none)");
+            }
+            AddMenuEntry(L("Mis vehiculos personales", "My personal vehicles") + pvTag, L("Ver estado de tu coche y tu moto personales (hasta 1 coche + 1 moto), pedir entrega por separado, recuperarlos si se destruyen o llamar al Mecanico externo.", "Check your personal car and bike slots (1 car + 1 bike), call deliveries separately, recover if destroyed, or call external Mechanic."), true, () => NavigateMenuTo("personal_vehicle"), System.Drawing.Color.FromArgb(255, 150, 240, 255));
+            AddMenuEntry(L("Reparar vehiculo actual (Mecanico)", "Repair current vehicle (Mechanic)"), L("Pide a tu companero Mecanico activo que abra el capo y repare el coche detenido.\nTecla rapida: ", "Ask your active Mechanic guard to pop the hood and repair the stopped vehicle.\nHotkey: ") + keyMechanicRepair + ".", true, () => { CloseMenu(); TryMechanicRepairHotkey(); }, System.Drawing.Color.FromArgb(255, 165, 255, 185));
+            AddMenuEntry(L("Cambiar asiento", "Switch seat"), L("Mueve al guardia seleccionado (o uno del coche) al siguiente asiento libre.\nTecla rapida: ", "Move selected guard to the next free passenger seat.\nHotkey: ") + keyChangeSeat + ".", true, () => { CloseMenu(); TryChangeSeat(); });
+            AddMenuEntry(L("Poner guardia como conductor", "Set guard as driver"), L("Intercambia asientos y pone al guardia seleccionado al volante.\nTecla rapida: ", "Swap seats and put selected guard at the wheel.\nHotkey: ") + keyMakeDriver + ".", true, () => { CloseMenu(); TryMakeDriverHotkey(); });
+            AddMenuEntry(L("Tomar el volante", "Take the wheel"), L("Vuelves al asiento de conductor y el guardia pasa a pasajero.\nTecla rapida: ", "Return to driver seat and move guard to passenger.\nHotkey: ") + keyTakeWheel + ".", true, () => { CloseMenu(); TryTakeWheelHotkey(); });
+            AddMenuEntry(L("Conducir al waypoint", "Drive to waypoint"), L("El guardia conductor conduce al punto marcado en el mapa.\nTecla rapida: ", "Guard driver drives to your map waypoint.\nHotkey: ") + keyDriveWaypoint + ".", true, () => { CloseMenu(); TryDriveSelectedToWaypoint(); }, System.Drawing.Color.FromArgb(255, 155, 232, 255));
+            AddMenuEntry(L("Velocidad conduccion: ", "Driving speed: ") + (fastDrivingMode ? L("Rapida", "Fast") : "Normal"), L("Alterna entre conduccion normal (respeta trafico) y rapida (estilo taxi apurado).\nTecla rapida: ", "Toggle normal (obeys traffic) vs fast (rush taxi style) driving.\nHotkey: ") + keyDriveSpeed + ".", true, () => { ToggleDrivingSpeed(); BuildMenuEntries(); }, fastDrivingMode ? System.Drawing.Color.FromArgb(255, 255, 215, 120) : System.Drawing.Color.FromArgb(255, 165, 232, 255));
+            AddMenuEntry(L("Cancelar conduccion", "Cancel driving"), L("Detiene la conduccion al waypoint del guardia seleccionado.", "Stop waypoint driving for the selected guard."), true, () => { CancelSelectedGuardDriving(true); BuildMenuEntries(); }, System.Drawing.Color.FromArgb(255, 255, 175, 140));
         }
 
         private void BuildAjustesMenuEntries() {
-            AddMenuEntry(L("< Volver", "< Back"), L("Volver al menu principal.", "Return to main menu."), true, () => NavigateMenuTo("main"));
-            AddMenuEntry(L("HUD de equipo: ", "Squad HUD: ") + (showGuardHud ? "ON" : "OFF"), L("Muestra u oculta la informacion y dialogos de los guardias. Tecla: ", "Show or hide guard info and dialogues. Hotkey: ") + keyToggleHud + ".", true, () => { ToggleGuardHud(); BuildMenuEntries(); });
+            AddMenuEntry(L("< Volver", "< Back"), L("Volver al menu principal.", "Return to main menu."), true, () => NavigateMenuTo("main"), System.Drawing.Color.FromArgb(255, 200, 212, 226));
+            AddMenuEntry(L("HUD de equipo: ", "Squad HUD: ") + (showGuardHud ? "ON" : "OFF"), L("Muestra u oculta la informacion y dialogos de los guardias.\nTecla rapida: ", "Show or hide guard info and dialogues.\nHotkey: ") + keyToggleHud + ".", true, () => { ToggleGuardHud(); BuildMenuEntries(); }, GetToggleRowColor(showGuardHud));
             AddMenuEntry(L("Posicion info HUD: ", "HUD info layout: ") + (hudGuardBottomRight ? L("Abajo derecha", "Bottom-right") : L("Sobre companero", "Overhead")), L("Elige donde mostrar la info completa (HP, chaleco, municion, XP, lealtad):\n- Sobre companero: toda la info flotando encima de cada guardia.\n- Abajo derecha: fichas apiladas en la esquina inferior derecha y solo el nombre sobre cada companero.", "Choose where full guard stats (HP, armor, ammo, XP, loyalty) appear:\n- Overhead: full info floating above each guard.\n- Bottom-right: stacked cards in the bottom-right corner with name-only above each guard."), true, () => { ToggleGuardHudLayout(); BuildMenuEntries(); }, System.Drawing.Color.FromArgb(255, 165, 235, 255));
-            AddMenuEntry(L("Disciplina de fuego: ", "Fire discipline: ") + (fireDisciplineEnabled ? "ON" : "OFF"), L("Si apuntas a un civil desarmado, los guardias contienen el fuego.", "Guards hold fire if you aim at an unarmed civilian."), true, ToggleFireDiscipline);
-            AddMenuEntry(L("Disciplina en vehiculos: ", "Vehicle discipline: ") + (vehicleDisciplineEnabled ? "ON" : "OFF"), L("En coche (fuera de tactica Agresivo), ignoran choques de trafico y duenos civiles desarmados, priorizan subir al coche y solo disparan ante amenazas armadas, encargos, policia o si tu disparas.", "In vehicles (outside Aggressive tactic), guards ignore traffic bumps and unarmed car owners, prioritize boarding, and only engage armed threats, jobs, cops, or when you shoot."), true, ToggleVehicleDiscipline);
-            AddMenuEntry(L("Comentarios y dialogos: ", "Guard banter & dialogues: ") + (banterEnabled ? "ON" : "OFF"), L("Frases flotantes y voces al combatir, curarse, patrullar o cobrar.", "Floating lines and voices during combat, healing, patrol, and payday."), true, ToggleBanter);
-            AddMenuEntry(L("Auto-reagrupar rezagados: ", "Auto-regroup stragglers: ") + (enableAutoRegroup ? "ON" : "OFF"), L("Si un guardia queda a mas de " + (int)autoRegroupDistance + "m (fuera de HOLD, cinematicas e interiores), se reagrupa solo.", "If a guard falls behind over " + (int)autoRegroupDistance + "m (outside Hold/cutscenes/interiors), they regroup automatically."), true, ToggleAutoRegroup);
-            AddMenuEntry(L("Escolta en vehiculo robado: ", "Stolen escort vehicle: ") + (enableEscortVehicles ? "ON" : "OFF"), L("Si no caben en tu coche o moto, toman un vehiculo cercano (priorizando vacios) y te escoltan detras (reposicionan >" + (int)escortRegroupDistance + "m).", "If your vehicle is full, guards grab a nearby car (empty ones first) and escort behind you (repositions >" + (int)escortRegroupDistance + "m)."), true, ToggleEscortVehicles);
-            AddMenuEntry(L("Economia misiones (progresiva): ", "Mission economy (progressive): ") + (enableMissionEconomy ? "ON" : "OFF"), L("Tramos progresivos: 0% hasta $" + economyFreeTierMax + " | -" + economyMidTierCutPct + "% hasta $" + economyMidTierMax + " | -" + economyHighTierCutPct + "% hasta $" + economyHighTierMax + " | -" + economyTopTierCutPct + "% mas de $" + economyHighTierMax + " (+" + economyLoyaltyBonus + " lealtad al equipo activo). Apagado por defecto.", "Progressive brackets: 0% up to $" + economyFreeTierMax + " | -" + economyMidTierCutPct + "% up to $" + economyMidTierMax + " | -" + economyHighTierCutPct + "% up to $" + economyHighTierMax + " | -" + economyTopTierCutPct + "% above $" + economyHighTierMax + " (+" + economyLoyaltyBonus + " squad loyalty). OFF by default."), true, ToggleMissionEconomy);
+            AddMenuEntry(L("Disciplina de fuego: ", "Fire discipline: ") + (fireDisciplineEnabled ? "ON" : "OFF"), L("Si apuntas a un civil desarmado, los guardias contienen el fuego.", "Guards hold fire if you aim at an unarmed civilian."), true, ToggleFireDiscipline, GetToggleRowColor(fireDisciplineEnabled));
+            AddMenuEntry(L("Disciplina en vehiculos: ", "Vehicle discipline: ") + (vehicleDisciplineEnabled ? "ON" : "OFF"), L("En coche (fuera de tactica Agresivo), ignoran choques de trafico y duenos civiles desarmados, priorizan subir al coche y solo disparan ante amenazas armadas, encargos, policia o si tu disparas.", "In vehicles (outside Aggressive tactic), guards ignore traffic bumps and unarmed car owners, prioritize boarding, and only engage armed threats, jobs, cops, or when you shoot."), true, ToggleVehicleDiscipline, GetToggleRowColor(vehicleDisciplineEnabled));
+            AddMenuEntry(L("Comentarios y dialogos: ", "Guard banter & dialogues: ") + (banterEnabled ? "ON" : "OFF"), L("Frases flotantes y voces al combatir, curarse, patrullar o cobrar.", "Floating lines and voices during combat, healing, patrol, and payday."), true, ToggleBanter, GetToggleRowColor(banterEnabled));
+            AddMenuEntry(L("Auto-reagrupar rezagados: ", "Auto-regroup stragglers: ") + (enableAutoRegroup ? "ON" : "OFF"), L("Si un guardia queda a mas de " + (int)autoRegroupDistance + "m (fuera de HOLD, cinematicas e interiores), se reagrupa solo.", "If a guard falls behind over " + (int)autoRegroupDistance + "m (outside Hold/cutscenes/interiors), they regroup automatically."), true, ToggleAutoRegroup, GetToggleRowColor(enableAutoRegroup));
+            AddMenuEntry(L("Escolta en vehiculo robado: ", "Stolen escort vehicle: ") + (enableEscortVehicles ? "ON" : "OFF"), L("Si no caben en tu coche o moto, toman un vehiculo cercano (priorizando vacios) y te escoltan detras (reposicionan >" + (int)escortRegroupDistance + "m).", "If your vehicle is full, guards grab a nearby car (empty ones first) and escort behind you (repositions >" + (int)escortRegroupDistance + "m)."), true, ToggleEscortVehicles, GetToggleRowColor(enableEscortVehicles));
+            AddMenuEntry(L("Economia misiones (progresiva): ", "Mission economy (progressive): ") + (enableMissionEconomy ? "ON" : "OFF"), L("Tramos progresivos: 0% hasta $" + economyFreeTierMax + " | -" + economyMidTierCutPct + "% hasta $" + economyMidTierMax + " | -" + economyHighTierCutPct + "% hasta $" + economyHighTierMax + " | -" + economyTopTierCutPct + "% mas de $" + economyHighTierMax + " (+" + economyLoyaltyBonus + " lealtad al equipo activo).", "Progressive brackets: 0% up to $" + economyFreeTierMax + " | -" + economyMidTierCutPct + "% up to $" + economyMidTierMax + " | -" + economyHighTierCutPct + "% up to $" + economyHighTierMax + " | -" + economyTopTierCutPct + "% above $" + economyHighTierMax + " (+" + economyLoyaltyBonus + " squad loyalty)."), true, ToggleMissionEconomy, GetToggleRowColor(enableMissionEconomy));
             AddMenuEntry(L("Mover Reclutador cercano aqui", "Move closest Recruiter here"), L("Coloca al Reclutador mas cercano (de tu isla actual) exactamente donde estas parado y guarda las coordenadas en el INI.", "Moves the closest Recruiter (current island) to your exact position/heading and saves it to the INI."), true, () => { CloseMenu(); MoveClosestRecruiterHere(); }, System.Drawing.Color.FromArgb(255, 160, 235, 255));
+            FixerZone nearShowroomZone = GetClosestFixerZoneToPlayer();
+            string srZoneId = (nearShowroomZone != null) ? nearShowroomZone.Id : "Broker";
+            bool srHasCustom = customShowroomPosByZone.ContainsKey(srZoneId);
+            AddMenuEntry(
+                L("Fijar showroom 3D aqui (", "Set 3D showroom here (") + srZoneId + ")",
+                L("Fija el punto exacto donde apareceran los vehiculos y companeros en la vista previa 3D al comprar o reclutar en ", "Sets the exact spot where vehicles and bodyguards appear in the 3D showroom preview when shopping or hiring in ") + srZoneId
+                    + L(".\n\nParate donde quieres el modelo y apunta tu camara desde el angulo/fondo deseado; se guarda en [ShowroomVehiculos] de PaidBodyguards.ini.\nEstado: ", ".\n\nStand where you want the preview and aim your camera from the desired angle/backdrop; saved under [ShowroomVehiculos] in PaidBodyguards.ini.\nStatus: ")
+                    + (srHasCustom ? L("Personalizado", "Custom spot") : L("Automatico (calle cercana)", "Automatic (nearby street)")),
+                true,
+                () => { CloseMenu(); SetClosestShowroomSpotHere(); },
+                System.Drawing.Color.FromArgb(255, 160, 235, 255));
             AddMenuEntry(L("Editor de zonas de encargos", "Contract spots editor"), L("Ver coordenadas actuales de los encargos (Combate, Entregas/VIP y Entrega de Robo de vehiculo), marcarlas en GPS, inspeccionarlas, moverlas a tu posicion o anadir/borrar slots (guarda en PaidBodyguards.ini).", "View current job coordinates (Combat, Delivery/VIP, and Vehicle Theft drop-off), mark on GPS, inspect, move to your position, or add/delete slots (saved to PaidBodyguards.ini)."), true, () => NavigateMenuTo("contract_spots_root"), System.Drawing.Color.FromArgb(255, 145, 255, 175));
-            AddMenuEntry(L("Actualizaciones (v" + ModVersion + ")", "Updates (v" + ModVersion + ")") + GetUpdateShortBadge(), L("Comprueba nuevas versiones en GitHub, lee novedades y actualiza automaticamente al cerrar GTA IV (conservando intacta tu agenda y vehiculo personal).", "Check GitHub for new versions, view changelog, and auto-update when GTA IV exits (keeping your roster and personal vehicle intact)."), true, () => { updatesMenuReturnView = "ajustes"; NavigateMenuTo("updates"); }, IsUpdateAvailableOrArmed() ? System.Drawing.Color.FromArgb(255, 255, 225, 105) : System.Drawing.Color.FromArgb(255, 155, 230, 255));
-            AddMenuEntry(L("Desbugear jugador (emergencia)", "Unbug player (emergency)"), L("Restaura control del jugador y limpia tareas si quedaste trabado. Tecla: ", "Restores player control and clears tasks if stuck. Hotkey: ") + keyUnbug + ".", true, TryUnbugPlayer, System.Drawing.Color.FromArgb(255, 255, 210, 120));
+            AddMenuEntry(L("Actualizaciones (v" + ModVersion + ")", "Updates (v" + ModVersion + ")") + GetUpdateShortBadge(), L("Comprueba nuevas versiones en GitHub, lee novedades y actualiza automaticamente al cerrar GTA IV (conservando intacta tu agenda y vehiculos personales).", "Check GitHub for new versions, view changelog, and auto-update when GTA IV exits (keeping your roster and personal vehicles intact)."), true, () => { updatesMenuReturnView = "ajustes"; NavigateMenuTo("updates"); }, IsUpdateAvailableOrArmed() ? System.Drawing.Color.FromArgb(255, 255, 225, 105) : System.Drawing.Color.FromArgb(255, 155, 230, 255));
+            AddMenuEntry(L("Desbugear jugador (emergencia)", "Unbug player (emergency)"), L("Restaura control del jugador y limpia tareas si quedaste trabado.\nTecla rapida: ", "Restores player control and clears tasks if stuck.\nHotkey: ") + keyUnbug + ".", true, TryUnbugPlayer, System.Drawing.Color.FromArgb(255, 255, 210, 120));
         }
 
         private void BuildInfoMenuEntries() {
-            AddMenuEntry(L("< Volver", "< Back"), L("Volver al menu principal.", "Return to main menu."), true, () => NavigateMenuTo("main"));
-            AddMenuEntry(L("Resumen del equipo", "Squad summary"), L("Estado general: dinero, activos, reserva, sueldos y armas.", "General status: money, active guards, reserve, salaries, and weapons."), true, () => NavigateMenuTo("estado"));
+            AddMenuEntry(L("< Volver", "< Back"), L("Volver al menu principal.", "Return to main menu."), true, () => NavigateMenuTo("main"), System.Drawing.Color.FromArgb(255, 200, 212, 226));
+            AddMenuEntry(L("Resumen del equipo", "Squad summary"), L("Estado general: dinero, activos, reserva, vehiculos personales, sueldos y armas.", "General status: money, active guards, reserve, personal vehicles, salaries, and weapons."), true, () => NavigateMenuTo("estado"), System.Drawing.Color.FromArgb(255, 155, 232, 255));
             AddMenuEntry(L("Caidos en combate (", "Fallen memorial (") + fallenRoster.Count + ")", L("Memorial de companeros fallecidos con sus estadisticas finales (se guarda con tu partida).", "Memorial of fallen bodyguards and their final stats (saved with your game)."), true, () => NavigateMenuTo("caidos"), System.Drawing.Color.FromArgb(255, 255, 160, 150));
-            AddMenuEntry(L("Controles y teclas rapidas", "Controls & hotkeys"), L("Lista completa de todas las teclas configuradas en PaidBodyguards.ini.", "Complete list of hotkeys configured in PaidBodyguards.ini."), true, () => NavigateMenuTo("controles"));
+            AddMenuEntry(L("Controles y teclas rapidas", "Controls & hotkeys"), L("Lista completa de todas las teclas configuradas en PaidBodyguards.ini y controles del showroom 3D.", "Complete list of hotkeys configured in PaidBodyguards.ini and 3D showroom controls."), true, () => NavigateMenuTo("controles"), System.Drawing.Color.FromArgb(255, 255, 224, 135));
         }
 
         private void BuildCaidosMenuEntries() {
@@ -751,7 +826,8 @@ namespace PaidBodyguardsMod {
 
             AddMenuEntry("Menu: " + keyMenu, L("Abre o cierra este menu.", "Open or close this menu."), false, null);
             AddMenuEntry(L("Hablar con Reclutador: ", "Talk to Recruiter: ") + keyInteractFixer, L("Habla con un Reclutador en los callejones (iconos de persona en el mapa) para contratar personal, comprar suministros o aceptar encargos.", "Talk to a Recruiter in the alleys (person icons on map) to hire crew, buy gear, or take endless jobs."), false, null);
-            AddMenuEntry(L("Navegacion menu", "Menu navigation"), L("Arriba/Abajo (o NumPad8/NumPad2): mover seleccion.\n1-9: saltar a opcion.\nEnter: seleccionar/ejecutar.\nEsc/Backspace: volver.\nSupr (en Agenda): borrar contacto.\n" + keyMenu + ": cerrar menu.", "Up/Down (or NumPad8/2): move.\n1-9: quick jump.\nEnter: select/execute.\nEsc/Backspace: back.\nDel (Roster/Fallen): delete.\n" + keyMenu + ": close."), false, null);
+            AddMenuEntry(L("Navegacion menu", "Menu navigation"), L("- Arriba/Abajo (o NumPad8/NumPad2): mover seleccion\n- 1-9: saltar a opcion\n- Enter: seleccionar / ejecutar\n- Esc / Backspace: volver\n- Supr (Agenda / Caidos / Zonas): borrar\n- " + keyMenu + ": cerrar menu", "- Up/Down (or NumPad8/2): move selection\n- 1-9: quick jump\n- Enter: select / execute\n- Esc / Backspace: back\n- Del (Roster / Fallen / Spots): delete\n- " + keyMenu + ": close menu"), false, null, System.Drawing.Color.FromArgb(255, 155, 232, 255));
+            AddMenuEntry(L("Showroom 3D (Reclutador)", "3D Showroom (Recruiter)"), L("- Izq / Der (o NumPad4 / NumPad6): cambiar pintura de coche o skin de companero en vivo\n- Tab / Espacio / NumPad5: cambiar variante/extras de carroceria o ropa/cara en vivo\n- F10 > Ajustes > Fijar showroom 3D: elegir lugar y angulo personalizado por isla", "- Left / Right (or NumPad4 / NumPad6): change vehicle paint or guard skin live\n- Tab / Space / NumPad5: cycle vehicle body extras or guard outfit/face variants live\n- F10 > Mod Settings > Set 3D showroom: pick custom spot & camera angle per island"), false, null, System.Drawing.Color.FromArgb(255, 255, 224, 130));
             AddMenuEntry(L("Desbugear jugador: ", "Unbug player: ") + keyUnbug, L("Tecla de emergencia: cierra el menu, restaura control del jugador y limpia tareas si quedaste bugueado.", "Emergency key: restores player control and clears tasks if stuck."), false, null);
             AddMenuEntry(L("Seleccionar guardia: ", "Select guard: ") + keySelectGuard, L("Cicla el guardia seleccionado. El HUD lo marca con '>'.\nLas ordenes rapidas priorizan al guardia seleccionado.", "Cycles selected guard (marked with '>'). Quick orders prioritize them."), false, null);
             AddMenuEntry(L("Tactica global: ", "Global tactic: ") + keyTactic, L("Cambia la tactica global del equipo: Seguir / Defender / Agresivo / Pasivo.", "Cycles squad tactic: Follow / Hold / Aggressive / Passive."), false, null);
@@ -774,8 +850,22 @@ namespace PaidBodyguardsMod {
         }
 
         private void BuildEstadoMenuEntries() {
-            AddMenuEntry(L("< Volver", "< Back"), L("Volver al menu principal.", "Return to main menu."), true, () => NavigateMenuTo("main"));
-            AddMenuEntry(L("Resumen (v" + ModVersion + ")", "Summary (v" + ModVersion + ")"), "PaidBodyguards v" + ModVersion + " | " + BuildEstadoInfo() + L("\n\nEquipo:\n", "\n\nSquad:\n") + BuildEquipoInfo() + L("\n\nTeclas rapidas: " + keyInteractFixer + " reclutador, " + keyShareAmmo + " ceder municion, " + keyMedicHeal + " medico, " + keyTactic + " tactica, " + keyCombatStyle + " estilo combate, " + keyCall + " llamar contacto, " + keyRevive + " estabilizar, " + keyMenu + " menu.", "\n\nHotkeys: " + keyInteractFixer + " recruiter, " + keyShareAmmo + " share ammo, " + keyMedicHeal + " medic, " + keyTactic + " tactic, " + keyCombatStyle + " combat style, " + keyCall + " call contact, " + keyRevive + " stabilize, " + keyMenu + " menu."), false, null);
+            AddMenuEntry(L("< Volver", "< Back"), L("Volver a Info y Controles.", "Return to Info & Controls."), true, () => NavigateMenuTo("info"), System.Drawing.Color.FromArgb(255, 200, 212, 226));
+            PersonalVehicleData carSlot = GetPersonalSlot(PersonalSlotCar);
+            PersonalVehicleData bikeSlot = GetPersonalSlot(PersonalSlotBike);
+            string carStr = carSlot.HasVehicle ? (carSlot.DisplayName + (carSlot.IsDestroyed ? L(" [DESTRUIDO]", " [DESTROYED]") : " [OK]")) : L("Ninguno", "None");
+            string bikeStr = bikeSlot.HasVehicle ? (bikeSlot.DisplayName + (bikeSlot.IsDestroyed ? L(" [DESTRUIDA]", " [DESTROYED]") : " [OK]")) : L("Ninguna", "None");
+            AddMenuEntry(
+                L("Resumen (v" + ModVersion + ")", "Summary (v" + ModVersion + ")"),
+                L("Version: v", "Version: v") + ModVersion
+                    + L("\nEstado: ", "\nStatus: ") + BuildEstadoInfo()
+                    + L("\nRanura: ", "\nSave slot: ") + activeRosterSlot
+                    + L("\nCoche personal: ", "\nPersonal car: ") + carStr
+                    + L("\nMoto personal: ", "\nPersonal bike: ") + bikeStr
+                    + L("\n\nEquipo activo:\n", "\n\nActive squad:\n") + BuildEquipoInfo(),
+                false,
+                null,
+                System.Drawing.Color.FromArgb(255, 155, 232, 255));
         }
 
         private void CallReserveContactByIndex(int reserveIndex) {

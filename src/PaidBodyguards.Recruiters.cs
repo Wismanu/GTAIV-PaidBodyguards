@@ -11,92 +11,262 @@ namespace PaidBodyguardsMod {
     public partial class PaidBodyguards {
 
 
+        private void AddTierSkinGroup(GuardTier tier, string nameEs, string nameEn, SkinOption[] skins) {
+            if (skins == null || skins.Length == 0) return;
+            List<SkinGroup> groups;
+            if (!tierSkinGroups.TryGetValue(tier, out groups) || groups == null) {
+                groups = new List<SkinGroup>();
+                tierSkinGroups[tier] = groups;
+            }
+            groups.Add(new SkinGroup(nameEs, nameEn, skins));
+        }
+
+        private void RebuildFlatTierSkinsFromGroups() {
+            tierSkins.Clear();
+            foreach (KeyValuePair<GuardTier, List<SkinGroup>> kv in tierSkinGroups) {
+                List<SkinOption> flat = new List<SkinOption>();
+                List<SkinGroup> grps = kv.Value;
+                if (grps != null) {
+                    for (int g = 0; g < grps.Count; g++) {
+                        if (grps[g] == null || grps[g].Skins == null) continue;
+                        for (int s = 0; s < grps[g].Skins.Length; s++) {
+                            flat.Add(grps[g].Skins[s]);
+                        }
+                    }
+                }
+                tierSkins[kv.Key] = flat.ToArray();
+            }
+        }
+
         private void InitTierSkins() {
             tierSkins.Clear();
+            tierSkinGroups.Clear();
             selectedSkinIndexByTier.Clear();
+            selectedSkinIndexByGroup.Clear();
 
-            // Skins categorizadas estrictamente por tipo (los de nivel bajo no aparecen en intermedios/altos).
-            tierSkins[GuardTier.Bum] = new SkinOption[] {
+            // Skins categorizadas estrictamente por rol y sub-faccion (100% verificadas en peds.ide de GTA IV).
+            AddTierSkinGroup(GuardTier.Bum, "Vagabundos", "Bums", new SkinOption[] {
                 new SkinOption("M_M_trampblack", "Vagabundo", false),
                 new SkinOption("M_M_Genbum_01", "Vagabundo veterano", false),
                 new SkinOption("M_M_Loonywhite", "Vagabundo callejero", false),
                 new SkinOption("M_M_LoonyBlack", "Vagabundo urbano", false),
-                new SkinOption("M_O_street_01", "Indigente mayor", false)
-            };
-            tierSkins[GuardTier.Civilian] = new SkinOption[] {
+                new SkinOption("M_O_street_01", "Indigente mayor", false),
+                new SkinOption("M_M_Alcoholic", "Borracho callejero", false),
+                new SkinOption("M_M_Crackhead", "Indigente de barrio", false)
+            });
+
+            AddTierSkinGroup(GuardTier.Civilian, "Barrio (Hombres)", "Street (Male)", new SkinOption[] {
                 new SkinOption("M_Y_GenStreet_11", "Vecino callejero", false),
                 new SkinOption("M_Y_GenStreet_16", "Joven de barrio", false),
                 new SkinOption("M_Y_GenStreet_20", "Chico urbano", false),
+                new SkinOption("M_Y_street_01", "Peaton urbano", false)
+            });
+            AddTierSkinGroup(GuardTier.Civilian, "Trabajadores", "Workers", new SkinOption[] {
                 new SkinOption("M_M_Trucker_01", "Camionero", false),
-                new SkinOption("M_Y_construct_01", "Obrero", false),
+                new SkinOption("M_Y_construct_01", "Obrero", false)
+            });
+            AddTierSkinGroup(GuardTier.Civilian, "Mujeres", "Female", new SkinOption[] {
                 new SkinOption("F_Y_street_02", "Chica de barrio", true),
                 new SkinOption("F_Y_PEastEuro_01", "Vecina Broker", true)
-            };
-            tierSkins[GuardTier.Mechanic] = new SkinOption[] {
+            });
+
+            AddTierSkinGroup(GuardTier.Mechanic, "Mecanicos", "Mechanics", new SkinOption[] {
                 new SkinOption("M_Y_Mechanic_02", "Mecanico de taller", false),
                 new SkinOption("M_M_Factory_01", "Tecnico industrial", false),
                 new SkinOption("M_Y_construct_03", "Especialista de motor", false),
                 new SkinOption("M_Y_airworker", "Mecanico de pista", false)
-            };
-            tierSkins[GuardTier.Gang] = new SkinOption[] {
-                new SkinOption("M_Y_GAlb_Lo_01", "Albanes", false),
-                new SkinOption("M_Y_GRus_Lo_01", "Mafia Rusa", false),
-                new SkinOption("M_Y_GJam_Lo_01", "Jamaicano", false),
-                new SkinOption("M_Y_GBik_Lo_01", "Motero Lost", false),
-                new SkinOption("M_Y_GIRI_Lo_01", "Pandillero Irlandes", false),
-                new SkinOption("M_Y_GLAT_Lo_01", "Pandillero Latino", false),
-                new SkinOption("M_Y_GAfr_Lo_01", "Hustler callejero", false),
-                new SkinOption("M_Y_GTri_Lo_01", "Triada", false)
-            };
-            tierSkins[GuardTier.Fireman] = new SkinOption[] {
+            });
+
+            // Pandillero: 10 facciones completas de GTA IV con TODAS sus skins reales de peds.ide (44 modelos!)
+            AddTierSkinGroup(GuardTier.Gang, "Albaneses", "Albanians", new SkinOption[] {
+                new SkinOption("M_Y_GAlb_Lo_01", "Albanes #1", false),
+                new SkinOption("M_Y_GAlb_Lo_02", "Albanes #2", false),
+                new SkinOption("M_Y_GAlb_Lo_03", "Albanes pesado", false),
+                new SkinOption("M_Y_GALB_LO_04", "Albanes #4", false)
+            });
+            AddTierSkinGroup(GuardTier.Gang, "Mafia Rusa", "Russian Mob", new SkinOption[] {
+                new SkinOption("M_Y_GRus_Lo_01", "Ruso callejero #1", false),
+                new SkinOption("M_Y_GRus_Lo_02", "Ruso callejero #2", false),
+                new SkinOption("M_Y_GRus_Hi_02", "Ruso capataz", false),
+                new SkinOption("M_O_GRus_Hi_01", "Ruso veterano", false),
+                new SkinOption("M_Y_GRu2_Lo_01", "Ruso Bratva #1", false),
+                new SkinOption("M_M_GRu2_Lo_02", "Ruso Bratva #2", false),
+                new SkinOption("M_M_GRu2_Hi_01", "Ruso Bratva #3", false),
+                new SkinOption("M_M_GRu2_Hi_02", "Ruso Bratva veterano", false)
+            });
+            AddTierSkinGroup(GuardTier.Gang, "Jamaicanos", "Jamaicans", new SkinOption[] {
+                new SkinOption("M_Y_GJam_Lo_01", "Jamaicano urbano #1", false),
+                new SkinOption("M_Y_GJam_Lo_02", "Jamaicano urbano #2", false),
+                new SkinOption("M_M_GJam_Hi_01", "Rasta veterano #1", false),
+                new SkinOption("M_M_GJam_Hi_02", "Rasta veterano #2", false),
+                new SkinOption("M_M_GJam_Hi_03", "Rasta veterano #3", false)
+            });
+            AddTierSkinGroup(GuardTier.Gang, "Moteros Lost / AoD", "Bikers (Lost / AoD)", new SkinOption[] {
+                new SkinOption("M_Y_GBik_Lo_01", "Motero Lost #1", false),
+                new SkinOption("M_Y_GBik_Lo_02", "Motero Lost #2", false),
+                new SkinOption("M_M_GBik_Lo_03", "Motero veterano", false),
+                new SkinOption("M_Y_GBik02_Lo_02", "Motero joven", false),
+                new SkinOption("M_Y_GBik_Hi_01", "Motero AoD #1", false),
+                new SkinOption("M_Y_GBik_Hi_02", "Motero AoD pesado", false)
+            });
+            AddTierSkinGroup(GuardTier.Gang, "Irlandeses", "Irish Mob", new SkinOption[] {
+                new SkinOption("M_Y_GIRI_Lo_01", "Irlandes #1", false),
+                new SkinOption("M_Y_GIRI_Lo_02", "Irlandes #2", false),
+                new SkinOption("M_Y_GIRI_Lo_03", "Irlandes #3", false)
+            });
+            AddTierSkinGroup(GuardTier.Gang, "Latinos (Spanish Lords)", "Spanish Lords", new SkinOption[] {
+                new SkinOption("M_Y_GLAT_Lo_01", "Latino urbano #1", false),
+                new SkinOption("M_Y_GLAT_Lo_02", "Latino urbano #2", false),
+                new SkinOption("M_Y_GLAT_Hi_01", "Latino veterano #1", false),
+                new SkinOption("M_Y_GLAT_Hi_02", "Latino veterano #2", false)
+            });
+            AddTierSkinGroup(GuardTier.Gang, "Hustlers (North Holland)", "North Holland Hustlers", new SkinOption[] {
+                new SkinOption("M_Y_GAfr_Lo_01", "Hustler callejero #1", false),
+                new SkinOption("M_Y_GAfr_Lo_02", "Hustler callejero #2", false),
+                new SkinOption("M_Y_GAfr_Hi_01", "Hustler jefe", false),
+                new SkinOption("M_Y_GAfr_Hi_02", "Hustler pesado", false)
+            });
+            AddTierSkinGroup(GuardTier.Gang, "Triada", "Triads", new SkinOption[] {
+                new SkinOption("M_Y_GTri_Lo_01", "Triada callejero #1", false),
+                new SkinOption("M_Y_GTri_Lo_02", "Triada callejero #2", false),
+                new SkinOption("M_M_GTri_Hi_01", "Triada capataz", false),
+                new SkinOption("M_M_GTri_Hi_02", "Triada pesado", false)
+            });
+            AddTierSkinGroup(GuardTier.Gang, "Mafia Italiana", "Italian Mafia", new SkinOption[] {
+                new SkinOption("M_Y_GMaf_Lo_01", "Soldado Mafia #1", false),
+                new SkinOption("M_Y_GMaf_Lo_02", "Soldado Mafia #2", false),
+                new SkinOption("M_Y_GMaf_Hi_01", "Capitan Mafia #1", false),
+                new SkinOption("M_Y_GMaf_Hi_02", "Capitan Mafia #2", false)
+            });
+            AddTierSkinGroup(GuardTier.Gang, "Coreanos", "Korean Mob", new SkinOption[] {
+                new SkinOption("M_Y_GKor_Lo_01", "Coreano #1", false),
+                new SkinOption("M_Y_GKor_Lo_02", "Coreano #2", false)
+            });
+
+            AddTierSkinGroup(GuardTier.Fireman, "Bomberos", "Firefighters", new SkinOption[] {
                 new SkinOption("M_Y_Fireman", "Bombero FDLC", false),
                 new SkinOption("M_Y_construct_02", "Rescatista industrial", false)
-            };
-            tierSkins[GuardTier.Medic] = new SkinOption[] {
+            });
+            AddTierSkinGroup(GuardTier.Medic, "Medicos", "Medics", new SkinOption[] {
                 new SkinOption("M_Y_pmedic", "Paramedico", false),
+                new SkinOption("M_M_doctor_01", "Doctor", false),
                 new SkinOption("F_Y_Doctor_01", "Doctora", true),
                 new SkinOption("F_Y_nurse", "Enfermera", true)
-            };
-            tierSkins[GuardTier.Cop] = new SkinOption[] {
+            });
+            AddTierSkinGroup(GuardTier.Cop, "Policia", "Police", new SkinOption[] {
                 new SkinOption("M_Y_Cop", "Oficial LCPD", false),
                 new SkinOption("M_Y_Cop_Traffic", "Policia trafico", false),
                 new SkinOption("M_Y_STROOPER", "Policia estatal", false),
                 new SkinOption("M_M_FatCop_01", "Veterano LCPD", false)
-            };
-            tierSkins[GuardTier.Troop] = new SkinOption[] {
+            });
+            AddTierSkinGroup(GuardTier.Troop, "Guardaespaldas", "Bodyguards", new SkinOption[] {
                 new SkinOption("M_Y_bouncer_02", "Guardia club", false),
                 new SkinOption("M_Y_bouncer_01", "Seguridad privado", false),
                 new SkinOption("M_M_securityman", "Agente seguridad", false),
                 new SkinOption("M_Y_Hardman_01", "Maton profesional", false),
                 new SkinOption("M_Y_Goon_01", "Escolta urbano", false),
                 new SkinOption("M_Y_Tough_05", "Guardaespaldas", false)
-            };
-            tierSkins[GuardTier.CombatMedic] = new SkinOption[] {
+            });
+            AddTierSkinGroup(GuardTier.CombatMedic, "Medicos de Combate", "Combat Medics", new SkinOption[] {
                 new SkinOption("M_Y_pmedic", "Sanitario tactico", false),
+                new SkinOption("M_M_doctor_01", "Medico de campo", false),
                 new SkinOption("F_Y_Doctor_01", "Medica de campo", true),
                 new SkinOption("M_Y_clubfit", "Enfermero tactico", false)
-            };
-            tierSkins[GuardTier.Heavy] = new SkinOption[] {
+            });
+            AddTierSkinGroup(GuardTier.Heavy, "Pesados", "Heavies", new SkinOption[] {
                 new SkinOption("M_Y_Swat", "Operador NOOSE", false),
                 new SkinOption("M_M_EE_Heavy_01", "Pesado Este-Euro", false),
                 new SkinOption("M_M_EE_Heavy_02", "Mercenario pesado", false),
                 new SkinOption("M_M_FatMob_01", "Tanque de la Mafia", false)
-            };
-            tierSkins[GuardTier.Sniper] = new SkinOption[] {
+            });
+
+            AddTierSkinGroup(GuardTier.Sniper, "Tiradores Rusos", "Russian Snipers", new SkinOption[] {
                 new SkinOption("M_Y_GRus_Hi_02", "Tirador ruso", false),
                 new SkinOption("M_O_GRus_Hi_01", "Veterano tirador", false),
-                new SkinOption("M_Y_GMaf_Lo_01", "Observador", false),
-                new SkinOption("M_Y_shady_02", "Tirador discreto", false),
-                new SkinOption("M_Y_GKor_Lo_01", "Francotirador tactico", false)
-            };
-            tierSkins[GuardTier.Elite] = new SkinOption[] {
-                new SkinOption("M_M_FBI", "Agente FIB", false),
+                new SkinOption("M_M_GRu2_Hi_02", "Observador Bratva", false)
+            });
+            AddTierSkinGroup(GuardTier.Sniper, "Sindicatos / Mafia", "Syndicate / Mafia", new SkinOption[] {
+                new SkinOption("M_Y_GMaf_Lo_01", "Observador Mafia", false),
+                new SkinOption("M_Y_GMaf_Lo_02", "Tirador Mafia", false),
+                new SkinOption("M_Y_GKor_Lo_01", "Francotirador coreano", false)
+            });
+            AddTierSkinGroup(GuardTier.Sniper, "Discretos", "Undercover", new SkinOption[] {
+                new SkinOption("M_Y_shady_02", "Tirador discreto", false)
+            });
+
+            AddTierSkinGroup(GuardTier.Elite, "Agentes FIB", "FIB Agents", new SkinOption[] {
+                new SkinOption("M_M_FBI", "Agente FIB", false)
+            });
+            AddTierSkinGroup(GuardTier.Elite, "Mafia Italiana", "Italian Mafia", new SkinOption[] {
                 new SkinOption("M_Y_GMaf_Hi_01", "Ejecutivo Mafia", false),
                 new SkinOption("M_Y_GMaf_Hi_02", "Sicario trajeado", false),
-                new SkinOption("M_O_MPMobBoss", "Capo veterano", false),
-                new SkinOption("M_Y_GAfr_Hi_01", "Operador trajeado", false),
-                new SkinOption("M_M_GTri_Hi_01", "Elite Triada", false)
-            };
+                new SkinOption("M_O_MPMobBoss", "Capo veterano", false)
+            });
+            AddTierSkinGroup(GuardTier.Elite, "Sindicatos / Triada", "Syndicates / Triads", new SkinOption[] {
+                new SkinOption("M_M_GTri_Hi_01", "Elite Triada #1", false),
+                new SkinOption("M_M_GTri_Hi_02", "Elite Triada #2", false),
+                new SkinOption("M_Y_GAfr_Hi_01", "Operador trajeado", false)
+            });
+            AddTierSkinGroup(GuardTier.Elite, "Mafia Rusa", "Russian Mob", new SkinOption[] {
+                new SkinOption("M_O_GRus_Hi_01", "Jefe ruso", false),
+                new SkinOption("M_Y_GRus_Hi_02", "Sicario ruso", false),
+                new SkinOption("M_M_GRu2_Hi_01", "Operador Bratva", false)
+            });
+
+            RebuildFlatTierSkinsFromGroups();
+        }
+
+        private List<SkinGroup> GetSkinGroupsForTier(GuardTier tier) {
+            List<SkinGroup> groups;
+            if (tierSkinGroups.TryGetValue(tier, out groups) && groups != null && groups.Count > 0) return groups;
+            return null;
+        }
+
+        private bool HasMultipleSkinGroups(GuardTier tier) {
+            List<SkinGroup> groups = GetSkinGroupsForTier(tier);
+            return (groups != null && groups.Count > 1);
+        }
+
+        private string GetSkinGroupKey(GuardTier tier, int groupIndex) {
+            return tier.ToString() + "_" + groupIndex;
+        }
+
+        private int GetSelectedSkinIndexInGroup(GuardTier tier, int groupIndex) {
+            List<SkinGroup> groups = GetSkinGroupsForTier(tier);
+            if (groups == null || groupIndex < 0 || groupIndex >= groups.Count) return 0;
+            SkinOption[] skins = groups[groupIndex].Skins;
+            if (skins == null || skins.Length == 0) return 0;
+            int idx = 0;
+            if (selectedSkinIndexByGroup.TryGetValue(GetSkinGroupKey(tier, groupIndex), out idx)) {
+                if (idx >= 0 && idx < skins.Length) return idx;
+            }
+            return 0;
+        }
+
+        private SkinOption GetSelectedSkinInGroup(GuardTier tier, int groupIndex) {
+            List<SkinGroup> groups = GetSkinGroupsForTier(tier);
+            if (groups == null || groupIndex < 0 || groupIndex >= groups.Count) return GetSelectedSkinForTier(tier);
+            SkinOption[] skins = groups[groupIndex].Skins;
+            if (skins == null || skins.Length == 0) return GetSelectedSkinForTier(tier);
+            int idx = GetSelectedSkinIndexInGroup(tier, groupIndex);
+            return skins[idx];
+        }
+
+        private int GetGroupIndexForSelectedSkin(GuardTier tier) {
+            List<SkinGroup> groups = GetSkinGroupsForTier(tier);
+            if (groups == null || groups.Count <= 1) return 0;
+            int flatIdx = 0;
+            if (!selectedSkinIndexByTier.TryGetValue(tier, out flatIdx) || flatIdx < 0) return 0;
+            int cursor = 0;
+            for (int g = 0; g < groups.Count; g++) {
+                int len = (groups[g].Skins != null) ? groups[g].Skins.Length : 0;
+                if (flatIdx < cursor + len) {
+                    selectedSkinIndexByGroup[GetSkinGroupKey(tier, g)] = flatIdx - cursor;
+                    return g;
+                }
+                cursor += len;
+            }
+            return 0;
         }
 
         private SkinOption GetSelectedSkinForTier(GuardTier tier) {
@@ -815,7 +985,7 @@ namespace PaidBodyguardsMod {
             }
             string cartHint = (fixerHireCart.Count > 0) ? (" [" + fixerHireCart.Count + L(" en pedido]", " in order]")) : (" (" + z.AvailableTiers.Length + L(" roles)", " roles)"));
             AddMenuEntry(L("Contratar personal", "Hire crew") + cartHint, z.FixerName + "\n" + z.Subtitle + L("\n\nEnter: elegir roles/skins (puedes sumar hasta 3 para que lleguen en el mismo taxi).", "\n\nEnter: pick roles/skins (add up to 3 to arrive together in one taxi)."), true, () => NavigateMenuTo("fixer_hire"), System.Drawing.Color.FromArgb(255, 140, 235, 255));
-            AddMenuEntry(L("Vehiculos (Comprar coche propio)", "Vehicles (Buy personal car)"), L("Catalogo de vehiculos exclusivos de " + z.Id + " con selector de color.\nNiko solo puede tener 1 vehiculo propio a la vez (descuento por intercambio si ya tienes uno).", "Local vehicle catalog for " + z.Id + " with paint selector.\nNiko can own 1 personal vehicle at a time (trade-in credit if replacing)."), true, () => NavigateMenuTo("fixer_vehicles"), System.Drawing.Color.FromArgb(255, 175, 255, 210));
+            AddMenuEntry(L("Vehiculos (Comprar coche o moto)", "Vehicles (Buy car or bike)"), L("Catalogo de vehiculos exclusivos de " + z.Id + " con vista previa 3D y selector de color.\nNiko puede tener hasta 1 coche y 1 moto personal a la vez (descuento por intercambio al reemplazar el mismo tipo).", "Local vehicle catalog for " + z.Id + " with live 3D preview and paint selector.\nNiko can own 1 personal car and 1 personal bike at a time (trade-in credit when replacing same slot)."), true, () => NavigateMenuTo("fixer_vehicles"), System.Drawing.Color.FromArgb(255, 175, 255, 210));
             AddMenuEntry(L("Comprar suministros y armamento", "Buy weapons & supplies"), L("Compra armas de esta zona para tus companeros, municion, botiquines y kits de reparacion.", "Buy local weapons for your guards, ammo refills, medkits, and repair kits."), true, () => NavigateMenuTo("fixer_supplies"), System.Drawing.Color.FromArgb(255, 255, 220, 130));
             string contractTag = (activeContract != null) ? L(" [ACTIVO]", " [ACTIVE]") : L(" (infinitos)", " (endless)");
             AddMenuEntry(L("Encargos y contratos", "Contracts & Jobs") + contractTag, L("Trabajos infinitos estilo Little Jacob en " + z.Id + ": entregas de contrabando (con posibles emboscadas/redadas) y asaltos a bandas.\nGana dinero, XP y lealtad para tu equipo.", "Endless Little Jacob-style jobs in " + z.Id + ": contraband deliveries (with possible ambushes/raids) and gang clearouts.\nEarn cash, XP, and loyalty for your crew."), true, () => NavigateMenuTo("fixer_contracts"), System.Drawing.Color.FromArgb(255, 140, 255, 165));
@@ -850,17 +1020,27 @@ namespace PaidBodyguardsMod {
             }
         }
 
+        private int GetFixerHireFirstRoleIndex() {
+            return (fixerHireCart.Count > 0) ? 3 : 1;
+        }
+
         private void BuildFixerHireMenuEntries() {
-            AddMenuEntry(L("< Volver", "< Back"), L("Volver al menu del Reclutador.", "Return to Recruiter menu."), true, () => NavigateMenuTo("fixer_main"));
+            AddMenuEntry(L("< Volver", "< Back"), L("Volver al menu del Reclutador.", "Return to Recruiter menu."), true, () => NavigateMenuTo("fixer_main"), System.Drawing.Color.FromArgb(255, 200, 212, 226));
             if (activeFixerZone == null || activeFixerZone.AvailableTiers == null) return;
+
+            int playerCash = cachedMenuPlayerMoney;
+            try {
+                playerCash = Player.Money;
+                cachedMenuPlayerMoney = playerCash;
+            } catch { }
 
             FixerZone capturedZone = activeFixerZone;
             int freeLeft = Math.Max(0, GetRemainingGuardSlots() - fixerHireCart.Count);
+            int cartCost = GetFixerCartTotalCost();
             if (fixerHireCart.Count > 0) {
-                int total = GetFixerCartTotalCost();
                 AddMenuEntry(
-                    L("Confirmar y pedir taxi (", "Confirm & call taxi (") + fixerHireCart.Count + (fixerHireCart.Count == 1 ? L(" guardia", " guard") : L(" guardias", " guards")) + " - $" + total + ")",
-                    L("Pedido actual (llegaran juntos en 1 taxi):\n", "Current order (arriving together in 1 taxi):\n") + BuildFixerCartSummary() + L("\n\nPlazas libres restantes: " + freeLeft + " | Enter para confirmar y pagar $" + total + ".", "\n\nFree slots remaining: " + freeLeft + " | Enter to confirm & pay $" + total + "."),
+                    L("Confirmar y pedir taxi (", "Confirm & call taxi (") + fixerHireCart.Count + (fixerHireCart.Count == 1 ? L(" guardia", " guard") : L(" guardias", " guards")) + " - $" + cartCost.ToString("N0", CultureInfo.InvariantCulture) + ")",
+                    L("Pedido actual (llegaran juntos en 1 taxi):\n", "Current order (arriving together in 1 taxi):\n") + BuildFixerCartSummary() + L("\n\nPlazas libres restantes: " + freeLeft + " | Enter para confirmar y pagar $" + cartCost + ".", "\n\nFree slots remaining: " + freeLeft + " | Enter to confirm & pay $" + cartCost + "."),
                     true,
                     () => ConfirmFixerHireCart(capturedZone),
                     System.Drawing.Color.FromArgb(255, 120, 255, 145),
@@ -868,7 +1048,8 @@ namespace PaidBodyguardsMod {
                 AddMenuEntry(L("Vaciar pedido", "Clear order"), L("Elimina los guardias del pedido actual sin cobrar nada.", "Removes all guards from current order with no charge."), true, () => {
                     fixerHireCart.Clear();
                     BuildMenuEntries();
-                }, System.Drawing.Color.FromArgb(255, 255, 180, 130));
+                    RequestGuardShowroomPreviewForSelection(true);
+                }, System.Drawing.Color.FromArgb(255, 255, 175, 125));
             }
 
             for (int i = 0; i < activeFixerZone.AvailableTiers.Length; i++) {
@@ -881,8 +1062,9 @@ namespace PaidBodyguardsMod {
 
                 SkinOption[] allSkins = tierSkins.ContainsKey(tier) ? tierSkins[tier] : null;
                 int skinCount = (allSkins != null) ? allSkins.Length : 1;
+                bool affordable = (playerCash >= (cartCost + cost));
 
-                string label = roleName + " ($" + cost + ") [" + skinCount + " skins]";
+                string label = roleName + " ($" + cost.ToString("N0", CultureInfo.InvariantCulture) + ") [" + skinCount + " skins]";
                 string weaponsText = GetShortWeaponName(w1) + (IsEquippableWeapon(w2) ? (" + " + GetShortWeaponName(w2)) : "");
                 string info = roleName + " - " + extra
                     + L("\nApariencias exclusivas disponibles: ", "\nAvailable exclusive skins: ") + skinCount
@@ -892,14 +1074,33 @@ namespace PaidBodyguardsMod {
                     + L("\nArmas: ", "\nWeapons: ") + weaponsText
                     + L("\n\nPulsa Enter para elegir skin y sumar al pedido del taxi.", "\n\nPress Enter to pick a skin and add to your taxi order.");
 
+                System.Drawing.Color rowCol = affordable
+                    ? System.Drawing.Color.FromArgb(255, 245, 250, 255)
+                    : System.Drawing.Color.FromArgb(255, 190, 155, 155);
+
                 GuardTier capturedTier = tier;
-                AddMenuEntry(label, info, true, () => { fixerSelectedTier = capturedTier; NavigateMenuTo("fixer_skin"); }, System.Drawing.Color.White, false);
+                AddMenuEntry(label, info, true, () => {
+                    fixerSelectedTier = capturedTier;
+                    if (HasMultipleSkinGroups(capturedTier)) {
+                        fixerSelectedSkinGroupIndex = GetGroupIndexForSelectedSkin(capturedTier);
+                        NavigateMenuTo("fixer_skin_group");
+                    } else {
+                        fixerSelectedSkinGroupIndex = 0;
+                        NavigateMenuTo("fixer_skin");
+                    }
+                }, rowCol, false);
             }
         }
 
-        private void BuildFixerSkinMenuEntries() {
-            AddMenuEntry(L("< Volver a roles", "< Back to roles"), L("Volver a la lista de roles del Reclutador.", "Return to Recruiter roles list."), true, () => NavigateMenuTo("fixer_hire"));
+        private void BuildFixerSkinGroupMenuEntries() {
+            AddMenuEntry(L("< Volver a roles", "< Back to roles"), L("Volver a la lista de roles del Reclutador.", "Return to Recruiter roles list."), true, () => NavigateMenuTo("fixer_hire"), System.Drawing.Color.FromArgb(255, 200, 212, 226));
             if (activeFixerZone == null) return;
+
+            int playerCash = cachedMenuPlayerMoney;
+            try {
+                playerCash = Player.Money;
+                cachedMenuPlayerMoney = playerCash;
+            } catch { }
 
             string roleName, extra;
             int cost, maxHp, maxArm, acc, sal, kits;
@@ -907,25 +1108,84 @@ namespace PaidBodyguardsMod {
             bool helmet;
             GetTierPreviewStats(fixerSelectedTier, out roleName, out cost, out maxHp, out maxArm, out acc, out sal, out kits, out w1, out w2, out helmet, out extra);
 
-            SkinOption[] skins;
-            if (!tierSkins.TryGetValue(fixerSelectedTier, out skins) || skins == null || skins.Length == 0) {
-                skins = new SkinOption[] { new SkinOption("M_Y_BOUNCER_02", L("Estandar", "Standard"), false) };
+            List<SkinGroup> groups = GetSkinGroupsForTier(fixerSelectedTier);
+            if (groups == null || groups.Count == 0) return;
+
+            bool affordable = (playerCash >= (GetFixerCartTotalCost() + cost));
+            System.Drawing.Color rowCol = affordable
+                ? System.Drawing.Color.FromArgb(255, 232, 246, 255)
+                : System.Drawing.Color.FromArgb(255, 190, 155, 155);
+
+            for (int g = 0; g < groups.Count; g++) {
+                SkinGroup grp = groups[g];
+                int capturedG = g;
+                int skCount = (grp.Skins != null) ? grp.Skins.Length : 0;
+                string gName = useEnglish ? grp.NameEn : grp.NameEs;
+                string label = (g + 1) + ". " + gName + " [" + skCount + " skins]";
+                string info = gName + " (" + roleName + ")" + L("\nPulsa Enter para ver las ", "\nPress Enter to browse all ") + skCount + L(" skins de esta categoria.", " skins in this category.");
+                AddMenuEntry(label, info, true, () => {
+                    fixerSelectedSkinGroupIndex = capturedG;
+                    NavigateMenuTo("fixer_skin");
+                }, rowCol, false);
+            }
+        }
+
+        private void BuildFixerSkinMenuEntries() {
+            bool hasGroups = HasMultipleSkinGroups(fixerSelectedTier);
+            AddMenuEntry(
+                hasGroups ? L("< Volver a categorias", "< Back to categories") : L("< Volver a roles", "< Back to roles"),
+                hasGroups ? L("Volver a las facciones/categorias de este rol.", "Return to categories for this role.") : L("Volver a la lista de roles del Reclutador.", "Return to Recruiter roles list."),
+                true,
+                () => NavigateMenuTo(hasGroups ? "fixer_skin_group" : "fixer_hire"),
+                System.Drawing.Color.FromArgb(255, 200, 212, 226));
+            if (activeFixerZone == null) return;
+
+            int playerCash = cachedMenuPlayerMoney;
+            try {
+                playerCash = Player.Money;
+                cachedMenuPlayerMoney = playerCash;
+            } catch { }
+
+            string roleName, extra;
+            int cost, maxHp, maxArm, acc, sal, kits;
+            Weapon w1, w2;
+            bool helmet;
+            GetTierPreviewStats(fixerSelectedTier, out roleName, out cost, out maxHp, out maxArm, out acc, out sal, out kits, out w1, out w2, out helmet, out extra);
+
+            SkinOption[] skins = null;
+            List<SkinGroup> groups = GetSkinGroupsForTier(fixerSelectedTier);
+            if (groups != null && groups.Count > 0) {
+                int gIdx = fixerSelectedSkinGroupIndex;
+                if (gIdx < 0 || gIdx >= groups.Count) gIdx = 0;
+                skins = groups[gIdx].Skins;
+            }
+            if (skins == null || skins.Length == 0) {
+                if (!tierSkins.TryGetValue(fixerSelectedTier, out skins) || skins == null || skins.Length == 0) {
+                    skins = new SkinOption[] { new SkinOption("M_Y_BOUNCER_02", L("Estandar", "Standard"), false) };
+                }
             }
 
             int freeLeft = Math.Max(0, GetRemainingGuardSlots() - fixerHireCart.Count);
+            bool affordable = (playerCash >= (GetFixerCartTotalCost() + cost));
             bool autoConfirmOnAdd = (freeLeft <= 1 || (fixerHireCart.Count + 1) >= 3);
             string actionHint = autoConfirmOnAdd
                 ? L("\n\nEnter: sumar y pedir taxi de inmediato (ultimo hueco).", "\n\nEnter: add & dispatch taxi immediately (last slot).")
                 : L("\n\nEnter: anadir al pedido del taxi (puedes sumar mas o confirmar despues).", "\n\nEnter: add to taxi order (add more or confirm right after).");
 
+            System.Drawing.Color skinRowCol = affordable
+                ? System.Drawing.Color.FromArgb(255, 225, 244, 255)
+                : System.Drawing.Color.FromArgb(255, 190, 155, 155);
+
             string weaponsText = GetShortWeaponName(w1) + (IsEquippableWeapon(w2) ? (" + " + GetShortWeaponName(w2)) : "");
             for (int i = 0; i < skins.Length; i++) {
                 SkinOption sk = skins[i];
                 int capturedIdx = i;
+                int capturedGrp = fixerSelectedSkinGroupIndex;
                 GuardTier capturedTier = fixerSelectedTier;
                 FixerZone capturedZone = activeFixerZone;
+                SkinOption capturedSkin = sk;
                 string genderLabel = sk.IsFemale ? L("Femenina", "Female") : L("Masculina", "Male");
-                string label = (i + 1) + ". " + sk.Label + " ($" + cost + ")";
+                string label = (i + 1) + ". " + sk.Label + " ($" + cost.ToString("N0", CultureInfo.InvariantCulture) + ")";
                 string info = L("Anadir ", "Add ") + roleName + " - " + sk.Label
                     + L("\nModelo: ", "\nModel: ") + sk.ModelName + " (" + genderLabel + ")"
                     + "\n\nHP " + maxHp + L(" | Chaleco ", " | Armor ") + maxArm + L(" | Prec ", " | Acc ") + acc + "%"
@@ -933,10 +1193,489 @@ namespace PaidBodyguardsMod {
                     + L("\nArmas: ", "\nWeapons: ") + weaponsText
                     + actionHint;
                 AddMenuEntry(label, info, true, () => {
-                    selectedSkinIndexByTier[capturedTier] = capturedIdx;
-                    AddGuardToFixerCart(capturedTier, capturedZone);
-                }, System.Drawing.Color.FromArgb(255, 175, 235, 255), false);
+                    selectedSkinIndexByGroup[GetSkinGroupKey(capturedTier, capturedGrp)] = capturedIdx;
+                    AddGuardToFixerCart(capturedTier, capturedZone, capturedSkin);
+                }, skinRowCol, false);
             }
+        }
+
+        // =========================================================================
+        // Variantes de Apariencia de Ped (componentes 0..10 + accesorios 0..2)
+        // =========================================================================
+
+        private string CapturePedAppearanceString(Ped p) {
+            if (!Exists(p)) return "";
+            StringBuilder sb = new StringBuilder(96);
+            for (int c = 0; c <= 10; c++) {
+                if (c > 0) sb.Append(',');
+                int d = 0;
+                int t = 0;
+                try { d = GTA.Native.Function.Call<int>("GET_CHAR_DRAWABLE_VARIATION", p, c); } catch { }
+                try { t = GTA.Native.Function.Call<int>("GET_CHAR_TEXTURE_VARIATION", p, c); } catch { }
+                sb.Append(d).Append(':').Append(t);
+            }
+            sb.Append('|');
+            for (int slot = 0; slot <= 2; slot++) {
+                if (slot > 0) sb.Append(',');
+                int propIdx = -1;
+                try {
+                    GTA.Native.Pointer pi = typeof(int);
+                    GTA.Native.Function.Call("GET_CHAR_PROP_INDEX", p, slot, pi);
+                    propIdx = (int)pi;
+                } catch { propIdx = -1; }
+                sb.Append(propIdx);
+            }
+            return sb.ToString();
+        }
+
+        private void ApplyPedAppearanceString(Ped p, string data) {
+            if (!Exists(p) || string.IsNullOrEmpty(data)) return;
+            try {
+                string[] parts = data.Split('|');
+                if (parts.Length >= 1 && !string.IsNullOrEmpty(parts[0])) {
+                    string[] comps = parts[0].Split(',');
+                    int count = Math.Min(11, comps.Length);
+                    for (int c = 0; c < count; c++) {
+                        string[] dt = comps[c].Split(':');
+                        if (dt.Length < 2) continue;
+                        int d, t;
+                        if (!int.TryParse(dt[0], out d) || !int.TryParse(dt[1], out t)) continue;
+                        if (d < 0 || t < 0) continue;
+                        int numD = 0;
+                        try { numD = GTA.Native.Function.Call<int>("GET_NUMBER_OF_CHAR_DRAWABLE_VARIATIONS", p, c); } catch { numD = 0; }
+                        if (numD <= 0 || d >= numD) continue;
+                        int numT = 0;
+                        try { numT = GTA.Native.Function.Call<int>("GET_NUMBER_OF_CHAR_TEXTURE_VARIATIONS", p, c, d); } catch { numT = 0; }
+                        if (numT <= 0 || t >= numT) t = 0;
+                        try { GTA.Native.Function.Call("SET_CHAR_COMPONENT_VARIATION", p, c, d, t); } catch { }
+                    }
+                }
+                if (parts.Length >= 2 && !string.IsNullOrEmpty(parts[1])) {
+                    string[] props = parts[1].Split(',');
+                    int pCount = Math.Min(3, props.Length);
+                    for (int slot = 0; slot < pCount; slot++) {
+                        int propIdx;
+                        if (!int.TryParse(props[slot], out propIdx)) continue;
+                        if (propIdx >= 0) {
+                            try { GTA.Native.Function.Call("SET_CHAR_PROP_INDEX", p, slot, propIdx); } catch { }
+                        } else {
+                            try { GTA.Native.Function.Call("CLEAR_CHAR_PROP", p, slot); } catch { }
+                        }
+                    }
+                }
+            } catch { }
+        }
+
+        private void ProbeGuardShowroomVariantPresets(Ped p) {
+            guardShowroomVariantPresets.Clear();
+            guardShowroomVariantIndex = 0;
+            if (!Exists(p)) return;
+
+            string initial = CapturePedAppearanceString(p);
+            if (!string.IsNullOrEmpty(initial)) {
+                guardShowroomVariantPresets.Add(initial);
+            }
+
+            // Verificar si este modelo de ped tiene mas de 1 variacion real de ropa/cara/texturas.
+            bool hasVariations = false;
+            for (int c = 0; c <= 10; c++) {
+                int numD = 0;
+                try { numD = GTA.Native.Function.Call<int>("GET_NUMBER_OF_CHAR_DRAWABLE_VARIATIONS", p, c); } catch { }
+                if (numD > 1) { hasVariations = true; break; }
+                if (numD == 1) {
+                    int numT = 0;
+                    try { numT = GTA.Native.Function.Call<int>("GET_NUMBER_OF_CHAR_TEXTURE_VARIATIONS", p, c, 0); } catch { }
+                    if (numT > 1) { hasVariations = true; break; }
+                }
+            }
+
+            if (hasVariations) {
+                for (int attempt = 0; attempt < 16 && guardShowroomVariantPresets.Count < 8; attempt++) {
+                    try { GTA.Native.Function.Call("SET_CHAR_RANDOM_COMPONENT_VARIATION", p); } catch { break; }
+                    string sig = CapturePedAppearanceString(p);
+                    if (string.IsNullOrEmpty(sig)) continue;
+                    bool exists = false;
+                    for (int k = 0; k < guardShowroomVariantPresets.Count; k++) {
+                        if (guardShowroomVariantPresets[k] == sig) { exists = true; break; }
+                    }
+                    if (!exists) guardShowroomVariantPresets.Add(sig);
+                }
+                if (guardShowroomVariantPresets.Count > 0) {
+                    ApplyPedAppearanceString(p, guardShowroomVariantPresets[0]);
+                }
+            }
+        }
+
+        private void CycleGuardShowroomVariant(int delta) {
+            if (!Exists(guardShowroomPed)) return;
+            if (guardShowroomVariantPresets.Count <= 1) {
+                ShowMessage(L("Esta skin no tiene variantes extra de ropa/cara.", "This skin has no extra outfit/face variants."), 2000);
+                return;
+            }
+            guardShowroomVariantIndex = (guardShowroomVariantIndex + delta) % guardShowroomVariantPresets.Count;
+            if (guardShowroomVariantIndex < 0) guardShowroomVariantIndex += guardShowroomVariantPresets.Count;
+            ApplyPedAppearanceString(guardShowroomPed, guardShowroomVariantPresets[guardShowroomVariantIndex]);
+            try { guardShowroomPed.ForceHelmet(guardShowroomActiveHelmet); } catch { }
+        }
+
+        private string GetCurrentGuardVariantLabel(out bool hasVariants) {
+            if (guardShowroomVariantPresets == null || guardShowroomVariantPresets.Count <= 1) {
+                hasVariants = false;
+                return L("Estandar (unica)", "Standard (single)");
+            }
+            hasVariants = true;
+            int idx = guardShowroomVariantIndex;
+            if (idx < 0 || idx >= guardShowroomVariantPresets.Count) idx = 0;
+            return L("Estilo ", "Style ") + (idx + 1) + "/" + guardShowroomVariantPresets.Count;
+        }
+
+        // =========================================================================
+        // Vista Previa 3D en Vivo de Companeros (E > Contratar personal / Skins)
+        // =========================================================================
+
+        private void CycleSelectedRoleSkinInHireMenu(int delta) {
+            if (activeFixerZone == null) return;
+            if (menuView == "fixer_skin_group") {
+                List<SkinGroup> groups = GetSkinGroupsForTier(fixerSelectedTier);
+                int gIdx = menuSelectedIndex - 1;
+                if (groups == null || gIdx < 0 || gIdx >= groups.Count) return;
+                SkinOption[] skins = groups[gIdx].Skins;
+                if (skins == null || skins.Length <= 1) return;
+                string key = GetSkinGroupKey(fixerSelectedTier, gIdx);
+                int cur = GetSelectedSkinIndexInGroup(fixerSelectedTier, gIdx);
+                cur = (cur + delta) % skins.Length;
+                if (cur < 0) cur += skins.Length;
+                selectedSkinIndexByGroup[key] = cur;
+                confirmPendingIndex = -1;
+                RequestGuardShowroomPreviewForSelection(true);
+                RefreshMenuEntryInfo();
+                return;
+            }
+
+            if (activeFixerZone.AvailableTiers == null) return;
+            int roleIdx = menuSelectedIndex - GetFixerHireFirstRoleIndex();
+            if (roleIdx < 0 || roleIdx >= activeFixerZone.AvailableTiers.Length) return;
+
+            GuardTier tier = activeFixerZone.AvailableTiers[roleIdx];
+            SkinOption[] allSkins;
+            if (!tierSkins.TryGetValue(tier, out allSkins) || allSkins == null || allSkins.Length <= 1) return;
+
+            int idx = 0;
+            if (selectedSkinIndexByTier.TryGetValue(tier, out idx)) {
+                idx = (idx + delta) % allSkins.Length;
+                if (idx < 0) idx += allSkins.Length;
+            } else {
+                idx = (delta >= 0) ? 1 : (allSkins.Length - 1);
+            }
+            selectedSkinIndexByTier[tier] = idx;
+            confirmPendingIndex = -1;
+            RequestGuardShowroomPreviewForSelection(true);
+            RefreshMenuEntryInfo();
+        }
+
+        private bool GetGuardShowroomTargetForSelection(out GuardTier tier, out SkinOption skin, out Weapon weapon, out bool helmet) {
+            tier = GuardTier.Civilian;
+            skin = null;
+            weapon = Weapon.Unarmed;
+            helmet = false;
+            if (activeFixerZone == null) return false;
+
+            if (menuView == "fixer_skin_group") {
+                tier = fixerSelectedTier;
+                List<SkinGroup> groups = GetSkinGroupsForTier(tier);
+                if (groups == null || groups.Count == 0) return false;
+                int gIdx = menuSelectedIndex - 1;
+                if (gIdx < 0 || gIdx >= groups.Count) gIdx = Math.Max(0, Math.Min(fixerSelectedSkinGroupIndex, groups.Count - 1));
+                skin = GetSelectedSkinInGroup(tier, gIdx);
+            } else if (menuView == "fixer_skin") {
+                tier = fixerSelectedTier;
+                SkinOption[] skins = null;
+                List<SkinGroup> groups = GetSkinGroupsForTier(tier);
+                if (groups != null && groups.Count > 0) {
+                    int gIdx = fixerSelectedSkinGroupIndex;
+                    if (gIdx < 0 || gIdx >= groups.Count) gIdx = 0;
+                    skins = groups[gIdx].Skins;
+                }
+                if (skins == null || skins.Length == 0) tierSkins.TryGetValue(tier, out skins);
+                if (skins != null && skins.Length > 0) {
+                    int idx = menuSelectedIndex - 1;
+                    if (idx >= 0 && idx < skins.Length) skin = skins[idx];
+                    else skin = skins[0];
+                }
+            } else if (menuView == "fixer_hire") {
+                if (activeFixerZone.AvailableTiers == null || activeFixerZone.AvailableTiers.Length == 0) return false;
+                int roleIdx = menuSelectedIndex - GetFixerHireFirstRoleIndex();
+                if (roleIdx >= 0 && roleIdx < activeFixerZone.AvailableTiers.Length) {
+                    tier = activeFixerZone.AvailableTiers[roleIdx];
+                    skin = GetSelectedSkinForTier(tier);
+                } else if (fixerHireCart.Count > 0) {
+                    PendingHireItem last = fixerHireCart[fixerHireCart.Count - 1];
+                    tier = last.Tier;
+                    skin = last.Skin;
+                } else {
+                    tier = activeFixerZone.AvailableTiers[0];
+                    skin = GetSelectedSkinForTier(tier);
+                }
+            } else {
+                return false;
+            }
+
+            if (skin == null || string.IsNullOrEmpty(skin.ModelName)) return false;
+
+            string rName, extra;
+            int cost, hp, arm, acc, sal, kits;
+            Weapon w1, w2;
+            bool hel;
+            GetTierPreviewStats(tier, out rName, out cost, out hp, out arm, out acc, out sal, out kits, out w1, out w2, out hel, out extra);
+            weapon = w1;
+            helmet = hel;
+            return true;
+        }
+
+        private void RequestGuardShowroomPreviewForSelection(bool immediate) {
+            if (!menuOpen || (menuView != "fixer_hire" && menuView != "fixer_skin_group" && menuView != "fixer_skin")) {
+                StopGuardShowroomPreview(true);
+                return;
+            }
+
+            GuardTier tier;
+            SkinOption skin;
+            Weapon weapon;
+            bool helmet;
+            if (!GetGuardShowroomTargetForSelection(out tier, out skin, out weapon, out helmet)) return;
+
+            if (showroomSpotPos == Vector3.Zero) {
+                Vector3 sp;
+                float ang;
+                if (FindShowroomPreviewSpot(activeFixerZone, out sp, out ang)) {
+                    showroomSpotPos = sp;
+                    showroomCamAngleRad = ang;
+                } else {
+                    return;
+                }
+            }
+
+            guardShowroomDesiredModel = skin.ModelName;
+            guardShowroomDesiredWeapon = weapon;
+            guardShowroomDesiredHelmet = helmet;
+
+            bool sameActive = Exists(guardShowroomPed)
+                && string.Equals(guardShowroomActiveModel, skin.ModelName, StringComparison.OrdinalIgnoreCase)
+                && guardShowroomActiveWeapon == weapon
+                && guardShowroomActiveHelmet == helmet;
+
+            if (immediate || string.IsNullOrEmpty(guardShowroomActiveModel)) {
+                guardShowroomSwitchDebounceMs = 0.0;
+                BeginAsyncGuardShowroomModelLoad(skin.ModelName, weapon, helmet);
+            } else if (!sameActive) {
+                guardShowroomSwitchDebounceMs = 160.0;
+            }
+        }
+
+        private void ReleasePendingGuardShowroomModel() {
+            if (guardShowroomLoadingHash != 0) {
+                try { GTA.Native.Function.Call("MARK_MODEL_AS_NO_LONGER_NEEDED", guardShowroomLoadingHash); } catch { }
+                guardShowroomLoadingHash = 0;
+            }
+            guardShowroomLoadingModelName = "";
+            guardShowroomLoadingElapsedMs = 0.0;
+        }
+
+        private void BeginAsyncGuardShowroomModelLoad(string modelName, Weapon weapon, bool helmet) {
+            if (string.IsNullOrEmpty(modelName) || showroomSpotPos == Vector3.Zero) return;
+            if (Exists(guardShowroomPed)
+                && string.Equals(guardShowroomActiveModel, modelName, StringComparison.OrdinalIgnoreCase)
+                && guardShowroomActiveWeapon == weapon
+                && guardShowroomActiveHelmet == helmet) {
+                ReleasePendingGuardShowroomModel();
+                PositionShowroomCameraForPed();
+                return;
+            }
+            if (guardShowroomLoadingHash != 0 && string.Equals(guardShowroomLoadingModelName, modelName, StringComparison.OrdinalIgnoreCase)) {
+                return;
+            }
+
+            ReleasePendingGuardShowroomModel();
+            try {
+                Model m = new Model(modelName);
+                if (!m.isValid) return;
+                int hash = m.Hash;
+                if (hash == 0) return;
+
+                bool alreadyLoaded = false;
+                try { alreadyLoaded = GTA.Native.Function.Call<bool>("HAS_MODEL_LOADED", hash); } catch { }
+                if (alreadyLoaded) {
+                    SpawnLoadedGuardShowroomPed(m, modelName, hash, weapon, helmet);
+                } else {
+                    GTA.Native.Function.Call("REQUEST_MODEL", hash);
+                    guardShowroomLoadingHash = hash;
+                    guardShowroomLoadingModelName = modelName;
+                    guardShowroomLoadingElapsedMs = 0.0;
+                }
+            } catch {
+                ReleasePendingGuardShowroomModel();
+            }
+        }
+
+        private void PositionShowroomCameraForPed() {
+            if (showroomSpotPos == Vector3.Zero) return;
+            try {
+                float camDist = 4.65f;
+                float camHeight = 1.65f;
+                float fx = -(float)Math.Cos(showroomCamAngleRad);
+                float fy = -(float)Math.Sin(showroomCamAngleRad);
+                Vector3 camPos = new Vector3(
+                    showroomSpotPos.X - (fx * camDist),
+                    showroomSpotPos.Y - (fy * camDist),
+                    showroomSpotPos.Z + camHeight);
+
+                // Encuadrar al companero de cuerpo completo en el cuadrante inferior derecho (debajo de la ficha).
+                Vector3 right = new Vector3(fy, -fx, 0.0f);
+                float leftShift = camDist * 0.25f;
+                float upShift = 1.85f;
+                Vector3 lookTarget = new Vector3(
+                    showroomSpotPos.X - (right.X * leftShift),
+                    showroomSpotPos.Y - (right.Y * leftShift),
+                    showroomSpotPos.Z + upShift);
+
+                if (showroomCamera == null) {
+                    showroomCamera = new Camera();
+                }
+                showroomCamera.Position = camPos;
+                showroomCamera.FOV = 46.0f;
+                showroomCamera.LookAt(lookTarget);
+                if (!showroomCamera.isActive) {
+                    showroomCamera.Activate();
+                }
+            } catch { }
+        }
+
+        private void SpawnLoadedGuardShowroomPed(Model m, string modelName, int modelHash, Weapon weapon, bool helmet) {
+            if (showroomSpotPos == Vector3.Zero) return;
+
+            if (Exists(guardShowroomPed)) {
+                try {
+                    guardShowroomPed.isRequiredForMission = false;
+                    guardShowroomPed.Delete();
+                } catch { }
+            }
+            guardShowroomPed = null;
+            guardShowroomActiveModel = "";
+
+            try {
+                Ped p = World.CreatePed(m, new Vector3(showroomSpotPos.X, showroomSpotPos.Y, showroomSpotPos.Z + 0.05f));
+                try { GTA.Native.Function.Call("MARK_MODEL_AS_NO_LONGER_NEEDED", modelHash); } catch { }
+                if (!Exists(p)) return;
+
+                p.isRequiredForMission = true;
+                p.BlockPermanentEvents = true;
+                p.WillUseCarsInCombat = false;
+                try { GTA.Native.Function.Call("SET_CHAR_INVINCIBLE", p, true); } catch { }
+                try { GTA.Native.Function.Call("SET_CHAR_COLLISION", p, false); } catch { }
+                try { GTA.Native.Function.Call("SET_CHAR_HEADING", p, guardShowroomHeading); } catch { }
+                try { GTA.Native.Function.Call("FREEZE_CHAR_POSITION", p, true); } catch { }
+                try { p.Task.StandStill(-1); } catch { }
+                try { p.ForceHelmet(helmet); } catch { }
+                try {
+                    if (IsEquippableWeapon(weapon)) {
+                        p.Weapons.FromType(weapon).Ammo = 60;
+                        p.Weapons.Select(weapon);
+                    }
+                } catch { }
+
+                guardShowroomPed = p;
+                guardShowroomActiveModel = modelName;
+                guardShowroomActiveWeapon = weapon;
+                guardShowroomActiveHelmet = helmet;
+                ProbeGuardShowroomVariantPresets(p);
+                try { p.ForceHelmet(helmet); } catch { }
+                PositionShowroomCameraForPed();
+            } catch {
+                try { GTA.Native.Function.Call("MARK_MODEL_AS_NO_LONGER_NEEDED", modelHash); } catch { }
+                guardShowroomPed = null;
+                guardShowroomActiveModel = "";
+            }
+        }
+
+        private void UpdateGuardShowroomPreview(double deltaMs) {
+            if (!menuOpen || (menuView != "fixer_hire" && menuView != "fixer_skin_group" && menuView != "fixer_skin")) {
+                StopGuardShowroomPreview(true);
+                return;
+            }
+
+            if (showroomSpotPos == Vector3.Zero) {
+                RequestGuardShowroomPreviewForSelection(true);
+                return;
+            }
+
+            bool needSwap = !string.IsNullOrEmpty(guardShowroomDesiredModel)
+                && (!string.Equals(guardShowroomActiveModel, guardShowroomDesiredModel, StringComparison.OrdinalIgnoreCase)
+                    || guardShowroomActiveWeapon != guardShowroomDesiredWeapon
+                    || guardShowroomActiveHelmet != guardShowroomDesiredHelmet)
+                && !string.Equals(guardShowroomLoadingModelName, guardShowroomDesiredModel, StringComparison.OrdinalIgnoreCase);
+
+            if (needSwap) {
+                if (guardShowroomSwitchDebounceMs > 0.0) {
+                    guardShowroomSwitchDebounceMs = Math.Max(0.0, guardShowroomSwitchDebounceMs - deltaMs);
+                }
+                if (guardShowroomSwitchDebounceMs <= 0.0) {
+                    BeginAsyncGuardShowroomModelLoad(guardShowroomDesiredModel, guardShowroomDesiredWeapon, guardShowroomDesiredHelmet);
+                }
+            }
+
+            if (guardShowroomLoadingHash != 0) {
+                guardShowroomLoadingElapsedMs += deltaMs;
+                bool loaded = false;
+                try { loaded = GTA.Native.Function.Call<bool>("HAS_MODEL_LOADED", guardShowroomLoadingHash); } catch { }
+                if (loaded) {
+                    int readyHash = guardShowroomLoadingHash;
+                    string readyName = guardShowroomLoadingModelName;
+                    guardShowroomLoadingHash = 0;
+                    guardShowroomLoadingModelName = "";
+                    guardShowroomLoadingElapsedMs = 0.0;
+                    try {
+                        Model m = new Model(readyHash);
+                        SpawnLoadedGuardShowroomPed(m, readyName, readyHash, guardShowroomDesiredWeapon, guardShowroomDesiredHelmet);
+                    } catch {
+                        try { GTA.Native.Function.Call("MARK_MODEL_AS_NO_LONGER_NEEDED", readyHash); } catch { }
+                    }
+                } else if (guardShowroomLoadingElapsedMs >= 3500.0) {
+                    ReleasePendingGuardShowroomModel();
+                }
+            }
+
+            if (Exists(guardShowroomPed)) {
+                guardShowroomHeading = (guardShowroomHeading + (22.0f * (float)(deltaMs / 1000.0))) % 360.0f;
+                try {
+                    GTA.Native.Function.Call("SET_CHAR_HEADING", guardShowroomPed, guardShowroomHeading);
+                } catch { }
+            }
+        }
+
+        private void StopGuardShowroomPreview(bool destroyCamera) {
+            ReleasePendingGuardShowroomModel();
+            if (destroyCamera && showroomCamera != null) {
+                try { if (showroomCamera.isActive) showroomCamera.Deactivate(); } catch { }
+                try { showroomCamera.Delete(); } catch { }
+                showroomCamera = null;
+                showroomSpotPos = Vector3.Zero;
+            }
+            if (Exists(guardShowroomPed)) {
+                try {
+                    guardShowroomPed.isRequiredForMission = false;
+                    guardShowroomPed.Delete();
+                } catch { }
+            }
+            guardShowroomPed = null;
+            guardShowroomActiveModel = "";
+            guardShowroomDesiredModel = "";
+            guardShowroomActiveWeapon = Weapon.Unarmed;
+            guardShowroomDesiredWeapon = Weapon.Unarmed;
+            guardShowroomActiveHelmet = false;
+            guardShowroomDesiredHelmet = false;
+            guardShowroomSwitchDebounceMs = 0.0;
+            guardShowroomVariantPresets.Clear();
+            guardShowroomVariantIndex = 0;
         }
 
         private void ExecuteRecruiterPurchase(Action purchaseAction, bool rebuildMenu) {
@@ -1023,7 +1762,7 @@ namespace PaidBodyguardsMod {
             AddMenuEntry(L("Cuchillo ($", "Knife ($") + costMeleeKnife + ")", L("Arma melee para el espacio extra de ", "Melee weapon for ") + g.Contact.Name + ".", true, () => ExecuteRecruiterPurchase(() => BuyWeaponForGuard(fixerSupplyGuardIndex, Weapon.Melee_Knife, costMeleeKnife), true), System.Drawing.Color.White, true);
         }
 
-        private void AddGuardToFixerCart(GuardTier tier, FixerZone zone) {
+        private void AddGuardToFixerCart(GuardTier tier, FixerZone zone, SkinOption explicitSkin) {
             if (recruiterCallPending) {
                 ShowMessage(L("El Reclutador ya esta haciendo una llamada...", "The Recruiter is already making a call..."), 2400);
                 return;
@@ -1048,10 +1787,16 @@ namespace PaidBodyguardsMod {
             int projectedTotal = GetFixerCartTotalCost() + cost;
             if (!CanAfford(projectedTotal)) return;
 
-            SkinOption skin = GetSelectedSkinForTier(tier);
+            SkinOption skin = (explicitSkin != null) ? explicitSkin : GetSelectedSkinForTier(tier);
+            string capturedAppearance = "";
+            if (Exists(guardShowroomPed) && string.Equals(guardShowroomActiveModel, skin.ModelName, StringComparison.OrdinalIgnoreCase)) {
+                capturedAppearance = CapturePedAppearanceString(guardShowroomPed);
+            }
+
             PendingHireItem item = new PendingHireItem();
             item.Tier = tier;
             item.Skin = skin;
+            item.AppearanceData = capturedAppearance;
             item.RoleName = roleName;
             item.Cost = cost;
             fixerHireCart.Add(item);
@@ -1064,6 +1809,7 @@ namespace PaidBodyguardsMod {
             ShowMessage(L("Anadido al taxi: ", "Added to taxi order: ") + roleName + " (" + fixerHireCart.Count + "/" + Math.Min(3, freeSlots) + L("). Suma otro o confirma arriba.", "). Add more or confirm above."), 2800);
             NavigateMenuTo("fixer_hire");
             menuSelectedIndex = 1;
+            RequestGuardShowroomPreviewForSelection(true);
         }
 
         private void ConfirmFixerHireCart(FixerZone zone) {
@@ -1102,6 +1848,7 @@ namespace PaidBodyguardsMod {
                 contact.Tier = it.Tier;
                 contact.RoleName = roleName;
                 contact.ModelHash = model.Hash;
+                contact.AppearanceData = it.AppearanceData ?? "";
                 contact.MaxHealth = maxHp;
                 contact.Health = maxHp;
                 contact.MaxArmor = maxArm;

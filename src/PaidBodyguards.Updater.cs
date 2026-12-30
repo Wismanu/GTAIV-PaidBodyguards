@@ -13,7 +13,7 @@ namespace PaidBodyguardsMod {
     public partial class PaidBodyguards {
 
         // Version interna del mod (actualizar antes de cada nuevo Release en GitHub)
-        private const string ModVersion = "2.5.0";
+        private const string ModVersion = "2.6.0";
         private const string UpdateRepoOwner = "Wismanu";
         private const string UpdateRepoName = "GTAIV-PaidBodyguards";
 

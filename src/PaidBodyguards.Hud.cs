@@ -13,15 +13,39 @@ namespace PaidBodyguardsMod {
         private void EnsureMenuFonts() {
             if (menuTitleFont == null) {
                 menuTitleFont = new GTA.Font(0.040f, FontScaling.ScreenUnits);
+                menuTitleFont.Effect = FontEffect.Edge;
+                menuTitleFont.EffectSize = 1;
+                menuTitleFont.EffectColor = System.Drawing.Color.Black;
             }
             if (menuBodyFont == null) {
                 menuBodyFont = new GTA.Font(0.026f, FontScaling.ScreenUnits);
+                menuBodyFont.Effect = FontEffect.Edge;
+                menuBodyFont.EffectSize = 1;
+                menuBodyFont.EffectColor = System.Drawing.Color.Black;
             }
             if (menuHintFont == null) {
                 menuHintFont = new GTA.Font(0.021f, FontScaling.ScreenUnits);
+                menuHintFont.Effect = FontEffect.Edge;
+                menuHintFont.EffectSize = 1;
+                menuHintFont.EffectColor = System.Drawing.Color.Black;
             }
             if (menuInfoFont == null) {
                 menuInfoFont = new GTA.Font(0.022f, FontScaling.ScreenUnits);
+                menuInfoFont.Effect = FontEffect.Edge;
+                menuInfoFont.EffectSize = 1;
+                menuInfoFont.EffectColor = System.Drawing.Color.Black;
+            }
+            if (menuCardTitleFont == null) {
+                menuCardTitleFont = new GTA.Font(0.030f, FontScaling.ScreenUnits);
+                menuCardTitleFont.Effect = FontEffect.Edge;
+                menuCardTitleFont.EffectSize = 1;
+                menuCardTitleFont.EffectColor = System.Drawing.Color.Black;
+            }
+            if (menuCardSmallFont == null) {
+                menuCardSmallFont = new GTA.Font(0.0185f, FontScaling.ScreenUnits);
+                menuCardSmallFont.Effect = FontEffect.Edge;
+                menuCardSmallFont.EffectSize = 1;
+                menuCardSmallFont.EffectColor = System.Drawing.Color.Black;
             }
         }
 
@@ -387,21 +411,25 @@ namespace PaidBodyguardsMod {
         }
 
         private string BuildMenuStatusLine() {
-            int reserveCount = GetReserveContacts().Count;
-            int incapCount = 0;
             List<GuardContact> res = GetReserveContacts();
+            int reserveCount = res.Count;
+            int incapCount = 0;
             for (int i = 0; i < res.Count; i++) { if (IsIncapacitated(res[i])) incapCount++; }
             int kits = 0;
-            int medics = 0;
             for (int i = 0; i < activeGuards.Count; i++) {
                 GuardContact c = activeGuards[i].Contact;
-                if (CanDoMedical(c)) { medics++; kits += Math.Max(0, c.Medkits); }
+                if (CanDoMedical(c)) kits += Math.Max(0, c.Medkits);
             }
             string money = "0";
-            try { money = Player.Money.ToString(); } catch { }
+            try {
+                int m = Player.Money;
+                cachedMenuPlayerMoney = m;
+                money = m.ToString();
+            } catch { }
             string selName = "-";
-            GuardEntry sel = GetSelectedGuard();
-            if (sel != null) selName = sel.Contact.Name;
+            if (selectedGuardIndex >= 0 && selectedGuardIndex < activeGuards.Count && activeGuards[selectedGuardIndex] != null && activeGuards[selectedGuardIndex].Contact != null) {
+                selName = activeGuards[selectedGuardIndex].Contact.Name;
+            }
             return "$" + money + " | " + L("Activos ", "Active ") + activeGuards.Count + "/" + maxGuards + " | " + L("Reserva ", "Reserve ") + reserveCount + " (Incap " + incapCount + ") | " + L("Tactica ", "Tactic ") + GetTacticLabel(currentTactic) + " | Sel " + selName + " | Kits " + kits;
         }
 
@@ -410,7 +438,10 @@ namespace PaidBodyguardsMod {
                 if (isGamePaused || !isPlayerReady) return;
 
                 bool needWorldHud = !menuOpen && !isCinematicActive
-                    && ((showGuardHud && activeGuards.Count > 0) || anyFixerSpawned || (activeContract != null && (activeContract.WaitingLootPickup || (activeContract.EncounterSpawned && activeContract.BuyerPed != null))));
+                    && ((showGuardHud && activeGuards.Count > 0)
+                        || anyFixerSpawned
+                        || (externalDeliveryDialogueMs > 0.0 && cachedExtDeliveryValid)
+                        || (activeContract != null && (activeContract.WaitingLootPickup || (activeContract.EncounterSpawned && activeContract.BuyerPed != null))));
                 if (needWorldHud) {
                     BeginFrameCameraCache();
                 } else {
@@ -419,6 +450,7 @@ namespace PaidBodyguardsMod {
 
                 if (showGuardHud && activeGuards.Count > 0) DrawGuardHud(e);
                 if (anyFixerSpawned) DrawFixerHud(e);
+                if (externalDeliveryDialogueMs > 0.0 && cachedExtDeliveryValid) DrawExternalDeliveryHud(e);
                 if (activeContract != null) DrawContractHud(e);
 
                 if (!menuOpen) return;
@@ -444,15 +476,49 @@ namespace PaidBodyguardsMod {
                 else if (menuView == "agenda_slots") title = L("PAID BODYGUARDS - RANURAS DE GUARDADO", "PAID BODYGUARDS - SAVE SLOTS");
                 else if (menuView == "acciones") title = L("PAID BODYGUARDS - ORDENES Y COMBATE", "PAID BODYGUARDS - ORDERS & COMBAT");
                 else if (menuView == "vehiculos") title = L("PAID BODYGUARDS - VEHICULOS", "PAID BODYGUARDS - VEHICLES");
+                else if (menuView == "personal_vehicle") title = L("PAID BODYGUARDS - MIS VEHICULOS PERSONALES", "PAID BODYGUARDS - PERSONAL VEHICLES");
                 else if (menuView == "ajustes") title = L("PAID BODYGUARDS - AJUSTES DEL MOD", "PAID BODYGUARDS - MOD SETTINGS");
+                else if (menuView == "contract_spots_root") title = L("PAID BODYGUARDS - ZONAS DE ENCARGOS", "PAID BODYGUARDS - CONTRACT SPOTS");
+                else if (menuView == "contract_spots_list") title = L("PAID BODYGUARDS - LISTA DE ZONAS", "PAID BODYGUARDS - SPOT LIST");
+                else if (menuView == "contract_spots_item") title = L("PAID BODYGUARDS - EDITAR ZONA", "PAID BODYGUARDS - EDIT SPOT");
+                else if (menuView == "contract_spots_theft") title = L("PAID BODYGUARDS - ENTREGA ROBO VEHICULO", "PAID BODYGUARDS - THEFT DROP-OFF");
                 else if (menuView == "updates") title = L("PAID BODYGUARDS - ACTUALIZACIONES", "PAID BODYGUARDS - UPDATES");
                 else if (menuView == "info") title = L("PAID BODYGUARDS - INFO Y CONTROLES", "PAID BODYGUARDS - INFO & CONTROLS");
                 else if (menuView == "caidos") title = L("PAID BODYGUARDS - CAIDOS EN COMBATE", "PAID BODYGUARDS - FALLEN MEMORIAL");
                 else if (menuView == "fixer_main") title = L("RECLUTADOR - ", "RECRUITER - ") + (activeFixerZone != null ? activeFixerZone.FixerName.ToUpperInvariant() : L("CONTACTO", "CONTACT"));
-                else if (menuView == "fixer_hire") title = L("RECLUTADOR - CONTRATAR PERSONAL", "RECRUITER - HIRE CREW");
-                else if (menuView == "fixer_skin") title = L("RECLUTADOR - ELEGIR APARIENCIA", "RECRUITER - CHOOSE APPEARANCE");
+                else if (menuView == "fixer_hire") {
+                    string zLabel = (activeFixerZone != null ? activeFixerZone.Id.ToUpperInvariant() : L("ZONA", "ZONE"));
+                    title = L("RECLUTAMIENTO - ", "RECRUITMENT - ") + zLabel;
+                }
+                else if (menuView == "fixer_skin_group") {
+                    string rName, rExtra;
+                    int rCost, rHp, rArm, rAcc, rSal, rKits;
+                    Weapon rw1, rw2;
+                    bool rHel;
+                    GetTierPreviewStats(fixerSelectedTier, out rName, out rCost, out rHp, out rArm, out rAcc, out rSal, out rKits, out rw1, out rw2, out rHel, out rExtra);
+                    title = L("CATEGORIA - ", "CATEGORY - ") + rName.ToUpperInvariant();
+                }
+                else if (menuView == "fixer_skin") {
+                    string subTitle = "";
+                    List<SkinGroup> sGrps = GetSkinGroupsForTier(fixerSelectedTier);
+                    if (sGrps != null && sGrps.Count > 1 && fixerSelectedSkinGroupIndex >= 0 && fixerSelectedSkinGroupIndex < sGrps.Count) {
+                        subTitle = useEnglish ? sGrps[fixerSelectedSkinGroupIndex].NameEn : sGrps[fixerSelectedSkinGroupIndex].NameEs;
+                    } else {
+                        string rName, rExtra;
+                        int rCost, rHp, rArm, rAcc, rSal, rKits;
+                        Weapon rw1, rw2;
+                        bool rHel;
+                        GetTierPreviewStats(fixerSelectedTier, out rName, out rCost, out rHp, out rArm, out rAcc, out rSal, out rKits, out rw1, out rw2, out rHel, out rExtra);
+                        subTitle = rName;
+                    }
+                    title = L("APARIENCIA - ", "APPEARANCE - ") + subTitle.ToUpperInvariant();
+                }
                 else if (menuView == "fixer_supplies") title = L("RECLUTADOR - SUMINISTROS", "RECRUITER - SUPPLIES");
                 else if (menuView == "fixer_contracts") title = L("RECLUTADOR - ENCARGOS Y CONTRATOS", "RECRUITER - CONTRACTS & JOBS");
+                else if (menuView == "fixer_vehicles") {
+                    string zLabel = (activeFixerZone != null ? activeFixerZone.Id.ToUpperInvariant() : L("ZONA", "ZONE"));
+                    title = L("CONCESIONARIO - ", "DEALERSHIP - ") + zLabel;
+                }
                 else if (menuView == "fixer_guard_weapons") {
                     string gName = (fixerSupplyGuardIndex >= 0 && fixerSupplyGuardIndex < activeGuards.Count) ? activeGuards[fixerSupplyGuardIndex].Contact.Name.ToUpperInvariant() : L("GUARDIA", "GUARD");
                     title = L("RECLUTADOR - ARMAS PARA ", "RECRUITER - WEAPONS FOR ") + gName;
@@ -469,18 +535,26 @@ namespace PaidBodyguardsMod {
                 else if (menuView == "arsenal") title = L("PAID BODYGUARDS - ARSENAL", "PAID BODYGUARDS - LOADOUT");
                 else if (menuView == "controles") title = L("PAID BODYGUARDS - CONTROLES", "PAID BODYGUARDS - CONTROLS");
                 else if (menuView == "estado") title = L("PAID BODYGUARDS - RESUMEN", "PAID BODYGUARDS - SUMMARY");
-                e.Graphics.DrawText(title, new System.Drawing.RectangleF(innerX, panelY + MenuTitleY, innerW, MenuTitleH), TextAlignment.Left | TextAlignment.VerticalCenter, menuTitleFont);
+                bool isDealership = (menuView == "fixer_vehicles");
+                bool isGuardShowroom = (menuView == "fixer_hire" || menuView == "fixer_skin_group" || menuView == "fixer_skin");
+                System.Drawing.Color titleColor = System.Drawing.Color.FromArgb(255, 255, 228, 115);
+                e.Graphics.DrawText(title, new System.Drawing.RectangleF(innerX, panelY + MenuTitleY, innerW, MenuTitleH), TextAlignment.Left | TextAlignment.VerticalCenter, titleColor, menuTitleFont);
 
                 string status = string.IsNullOrEmpty(cachedMenuStatusLine) ? "" : cachedMenuStatusLine;
-                e.Graphics.DrawText(status, new System.Drawing.RectangleF(innerX, panelY + MenuStatusY, innerW, MenuStatusH), TextAlignment.Left | TextAlignment.VerticalCenter, menuHintFont);
+                System.Drawing.Color statusColor = System.Drawing.Color.FromArgb(255, 225, 236, 248);
+                e.Graphics.DrawText(status, new System.Drawing.RectangleF(innerX, panelY + MenuStatusY, innerW, MenuStatusH), TextAlignment.Left | TextAlignment.VerticalCenter, statusColor, menuHintFont);
 
                 string help = L("Arriba/Abajo mover (1-9 salta)  |  Enter seleccionar  |  Esc/Back volver  |  F10 cerrar", "Up/Down move (1-9 jump)  |  Enter select  |  Esc/Back return  |  F10 close");
-                if (menuView == "agenda") help = L("Arriba/Abajo mover  |  Enter llamar  |  Supr borrar  |  Esc/Back volver  |  F10 cerrar", "Up/Down move  |  Enter call  |  Del remove  |  Esc/Back return  |  F10 close");
-                else if (menuView == "caidos") help = L("Arriba/Abajo mover  |  Supr borrar registro  |  Esc/Back volver  |  F10 cerrar", "Up/Down move  |  Del remove entry  |  Esc/Back return  |  F10 close");
-                else if (menuView == "fixer_hire") help = L("Arriba/Abajo rol  |  Enter elegir apariencia/skin  |  Esc volver", "Up/Down role  |  Enter choose skin  |  Esc back");
-                else if (menuView == "fixer_skin") help = L("Arriba/Abajo skin  |  Enter contratar con esta skin  |  Esc volver", "Up/Down skin  |  Enter hire with this skin  |  Esc back");
+                if (menuView == "agenda") help = L("Arriba/Abajo mover  |  Enter marcar/llamar  |  Supr borrar  |  Esc volver  |  F10 cerrar", "Up/Down move  |  Enter toggle/call  |  Del remove  |  Esc back  |  F10 close");
+                else if (menuView == "caidos") help = L("Arriba/Abajo mover  |  Supr borrar registro  |  Esc volver  |  F10 cerrar", "Up/Down move  |  Del remove entry  |  Esc back  |  F10 close");
+                else if (menuView == "contract_spots_list") help = L("Arriba/Abajo zona  |  Enter editar  |  Supr borrar slot  |  Esc volver", "Up/Down spot  |  Enter edit  |  Del remove slot  |  Esc back");
+                else if (menuView == "fixer_hire") help = L("Arriba/Abajo rol  |  Izq/Der skin  |  Tab/Espacio variante  |  Enter abrir  |  Esc volver", "Up/Down role  |  Left/Right skin  |  Tab/Space variant  |  Enter open  |  Esc back");
+                else if (menuView == "fixer_skin_group") help = L("Arriba/Abajo categoria  |  Izq/Der skin  |  Tab/Espacio variante  |  Enter ver skins  |  Esc volver", "Up/Down category  |  Left/Right skin  |  Tab/Space variant  |  Enter skins  |  Esc back");
+                else if (menuView == "fixer_skin") help = L("Arriba/Abajo apariencia  |  Tab/Espacio variante  |  Enter anadir al taxi  |  Esc volver", "Up/Down skin  |  Tab/Space variant  |  Enter add to taxi  |  Esc back");
+                else if (menuView == "fixer_vehicles") help = L("Arriba/Abajo vehiculo  |  Izq/Der pintura  |  Tab/Espacio variante  |  Enter comprar  |  Esc volver", "Up/Down vehicle  |  Left/Right paint  |  Tab/Space variant  |  Enter buy  |  Esc back");
                 else if (menuView == "fixer_guard_weapons") help = L("Arriba/Abajo arma  |  Enter comprar para este companero  |  Esc volver", "Up/Down weapon  |  Enter buy for this guard  |  Esc back");
-                e.Graphics.DrawText(help, new System.Drawing.RectangleF(innerX, panelY + MenuHelpY, innerW, MenuHelpH), TextAlignment.Left | TextAlignment.VerticalCenter, menuHintFont);
+                System.Drawing.Color helpColor = System.Drawing.Color.FromArgb(255, 155, 222, 255);
+                e.Graphics.DrawText(help, new System.Drawing.RectangleF(innerX, panelY + MenuHelpY, innerW, MenuHelpH), TextAlignment.Left | TextAlignment.VerticalCenter, helpColor, menuHintFont);
 
                 float listX = innerX;
                 float listY = panelY + MenuListY;
@@ -510,6 +584,29 @@ namespace PaidBodyguardsMod {
                     if (selected && entry.RequiresConfirm && confirmPendingIndex == idx) {
                         color = System.Drawing.Color.Orange;
                         label = prefix + L("CONFIRMAR: ", "CONFIRM: ") + TruncateMenuText(entry.Label ?? "", 24);
+                    } else if (selected && isDealership) {
+                        if (idx == 0) color = System.Drawing.Color.FromArgb(255, 145, 225, 255);
+                        else if (idx >= 2) {
+                            bool isOwnedRow = (color.G > 240 && color.R < 160);
+                            color = isOwnedRow ? System.Drawing.Color.FromArgb(255, 130, 255, 165) : System.Drawing.Color.FromArgb(255, 255, 232, 110);
+                        }
+                    } else if (selected && isGuardShowroom) {
+                        if (idx == 0) color = System.Drawing.Color.FromArgb(255, 145, 225, 255);
+                        else if (menuView == "fixer_hire" && fixerHireCart.Count > 0 && idx == 1) color = System.Drawing.Color.FromArgb(255, 120, 255, 150);
+                        else if (menuView == "fixer_hire" && fixerHireCart.Count > 0 && idx == 2) color = System.Drawing.Color.FromArgb(255, 255, 185, 120);
+                        else color = System.Drawing.Color.FromArgb(255, 255, 232, 110);
+                    } else if (selected) {
+                        string rawLbl = entry.Label ?? "";
+                        if (rawLbl.StartsWith("< ")) {
+                            color = System.Drawing.Color.FromArgb(255, 145, 225, 255);
+                        } else {
+                            // Resaltar la fila activa en dorado brillante (conservando rojo/verde fuerte si tiene estado critico).
+                            bool strongGreen = (color.G >= 235 && color.R <= 170 && color.B <= 190);
+                            bool strongRed = (color.R >= 240 && color.G <= 150 && color.B <= 150);
+                            if (!strongGreen && !strongRed) {
+                                color = System.Drawing.Color.FromArgb(255, 255, 232, 110);
+                            }
+                        }
                     }
                     e.Graphics.DrawText(label, row, TextAlignment.Left | TextAlignment.VerticalCenter, color, menuBodyFont);
                 }
@@ -520,21 +617,708 @@ namespace PaidBodyguardsMod {
                 float infoH = panelH - MenuInfoBottom;
 
                 MenuEntry selectedEntry = snap[selIdx];
-                string header = (selectedEntry.Label ?? "") + "  [" + (selIdx + 1) + "/" + total + "]";
-                string infoText = header + "\n\n" + (selectedEntry.Info ?? "");
-                if (selectedEntry.IsAction) infoText += L("\n\nEnter: ejecutar", "\n\nEnter: execute");
-                if (selectedEntry.RequiresConfirm) {
-                    infoText += (confirmPendingIndex == selIdx) ? L("\n\nEnter de nuevo para CONFIRMAR (Esc cancela).", "\n\nPress Enter again to CONFIRM (Esc cancels).") : L("\n\nRequiere confirmacion.", "\n\nRequires confirmation.");
+                if (isDealership && DrawFixerVehicleRightPanel(e, infoX, infoY, infoW, selectedEntry, selIdx)) {
+                    // Tarjeta decorada y coloreada dibujada para el concesionario 3D.
+                } else if (isGuardShowroom && DrawFixerGuardRightPanel(e, infoX, infoY, infoW, selectedEntry, selIdx)) {
+                    // Tarjeta decorada y coloreada dibujada para el reclutamiento 3D.
+                } else {
+                    DrawStyledMenuInfoPanel(e, infoX, infoY, infoW, infoH, selectedEntry, selIdx, total);
                 }
-                e.Graphics.DrawText(infoText, new System.Drawing.RectangleF(infoX, infoY, infoW, infoH), TextAlignment.Left | TextAlignment.Top, menuInfoFont);
 
                 if (total > maxVisible) {
                     string scrollText = L("Mostrando ", "Showing ") + (start + 1) + "-" + (start + maxVisible) + L(" de ", " of ") + total;
-                    e.Graphics.DrawText(scrollText, new System.Drawing.RectangleF(listX, panelY + panelH - 0.04f, listW, MenuScrollH), TextAlignment.Left | TextAlignment.VerticalCenter, menuHintFont);
+                    e.Graphics.DrawText(scrollText, new System.Drawing.RectangleF(listX, panelY + panelH - 0.04f, listW, MenuScrollH), TextAlignment.Left | TextAlignment.VerticalCenter, System.Drawing.Color.FromArgb(255, 155, 215, 245), menuHintFont);
                 }
             } catch {
                 // No romper el render del juego por un error de dibujo del menu.
             }
+        }
+
+        private List<string> WrapMenuTextLines(string text, int maxCharsPerLine) {
+            List<string> result = new List<string>();
+            if (string.IsNullOrEmpty(text)) return result;
+            if (text.Length <= maxCharsPerLine) {
+                result.Add(text);
+                return result;
+            }
+            string remaining = text.Trim();
+            while (remaining.Length > maxCharsPerLine) {
+                int splitAt = remaining.LastIndexOf(' ', maxCharsPerLine);
+                if (splitAt <= 6) splitAt = maxCharsPerLine;
+                result.Add(remaining.Substring(0, splitAt).TrimEnd());
+                remaining = remaining.Substring(splitAt).TrimStart();
+            }
+            if (remaining.Length > 0) result.Add(remaining);
+            return result;
+        }
+
+        private System.Drawing.Color GetMenuInfoSemanticColor(string val) {
+            if (string.IsNullOrEmpty(val)) return System.Drawing.Color.FromArgb(255, 240, 246, 255);
+            string up = val.ToUpperInvariant();
+            if (up.Contains("DESTRUID") || up.Contains("DESTROY") || up.Contains("CAIDO") || up.Contains("DOWNED") || up.Contains("INCAPACIT") || up.Contains("ERROR") || up == "OFF") {
+                return System.Drawing.Color.FromArgb(255, 255, 122, 118);
+            }
+            if (up == "ON" || up.StartsWith("OK") || up.Contains("EN LA CIUDAD") || up.Contains("IN THE WORLD") || up.Contains("PERSONALIZADO") || up.Contains("CUSTOM") || up.Contains("LISTO") || up.Contains("READY")) {
+                return System.Drawing.Color.FromArgb(255, 126, 255, 156);
+            }
+            if (val.Contains("$") || up.Contains("LV.") || val.Contains("%")) {
+                return System.Drawing.Color.FromArgb(255, 255, 226, 115);
+            }
+            return System.Drawing.Color.FromArgb(255, 145, 228, 255);
+        }
+
+        private void DrawStyledMenuInfoPanel(GTA.GraphicsEventArgs e, float infoX, float infoY, float infoW, float infoH, MenuEntry selectedEntry, int selIdx, int total) {
+            float cardW = infoW + 0.025f;
+            System.Drawing.Color colGold = System.Drawing.Color.FromArgb(255, 255, 228, 112);
+            System.Drawing.Color colCyan = System.Drawing.Color.FromArgb(255, 138, 226, 255);
+            System.Drawing.Color colSlate = System.Drawing.Color.FromArgb(255, 178, 198, 220);
+            System.Drawing.Color colDivider = System.Drawing.Color.FromArgb(255, 112, 168, 218);
+            System.Drawing.Color colWhite = System.Drawing.Color.FromArgb(255, 242, 247, 255);
+            System.Drawing.Color colGreen = System.Drawing.Color.FromArgb(255, 122, 255, 152);
+            const string dividerText = "--------------------------------------------";
+
+            // 1. Cabecera coloreada + contador [i/N]
+            string rawTitle = selectedEntry.Label ?? "";
+            System.Drawing.Color titleCol = colGold;
+            System.Drawing.Color entryCol = selectedEntry.LabelColor;
+            bool isNeutral = (entryCol.R > 195 && entryCol.G > 195 && entryCol.B > 195);
+            if (!isNeutral) titleCol = entryCol;
+
+            float cy = infoY;
+            e.Graphics.DrawText(TruncateMenuText(rawTitle, 32), new System.Drawing.RectangleF(infoX, cy, cardW - 0.085f, 0.030f), TextAlignment.Left | TextAlignment.VerticalCenter, titleCol, (rawTitle.Length > 24) ? menuBodyFont : menuCardTitleFont);
+            e.Graphics.DrawText("[" + (selIdx + 1) + "/" + total + "]", new System.Drawing.RectangleF(infoX + cardW - 0.085f, cy, 0.085f, 0.030f), TextAlignment.Right | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+            cy += 0.031f;
+
+            // Separador superior
+            e.Graphics.DrawText(dividerText, new System.Drawing.RectangleF(infoX, cy, cardW, 0.013f), TextAlignment.Left | TextAlignment.VerticalCenter, colDivider, menuCardSmallFont);
+            cy += 0.016f;
+
+            // 2. Cuerpo estructurado (pares Clave: Valor resaltados + parrafos limpios)
+            float maxBodyY = infoY + infoH - 0.055f;
+            float lineH = 0.023f;
+            string body = selectedEntry.Info ?? "";
+            if (body.Length > 0) {
+                string[] rawLines = body.Replace("\r\n", "\n").Split('\n');
+                for (int i = 0; i < rawLines.Length && cy < maxBodyY; i++) {
+                    string raw = rawLines[i].TrimEnd();
+                    if (raw.Length == 0) {
+                        cy += 0.011f;
+                        continue;
+                    }
+
+                    int colon = raw.IndexOf(':');
+                    bool isKvLine = (colon >= 2 && colon <= 22 && !raw.StartsWith("-") && !raw.StartsWith("*") && !raw.StartsWith("http", StringComparison.OrdinalIgnoreCase));
+                    if (isKvLine) {
+                        string kPart = raw.Substring(0, colon + 1).Trim();
+                        string vPart = raw.Substring(colon + 1).Trim();
+                        int spaces = 0;
+                        for (int s = 0; s < kPart.Length; s++) { if (kPart[s] == ' ') spaces++; }
+                        if (spaces <= 3 && vPart.Length > 0) {
+                            System.Drawing.Color vCol = GetMenuInfoSemanticColor(vPart);
+                            if (vPart.Length <= 30) {
+                                float keyW = ClampFloat(0.030f + (kPart.Length * 0.0082f), 0.095f, 0.175f);
+                                e.Graphics.DrawText(kPart, new System.Drawing.RectangleF(infoX, cy, keyW, lineH), TextAlignment.Left | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+                                e.Graphics.DrawText(vPart, new System.Drawing.RectangleF(infoX + keyW + 0.004f, cy, cardW - keyW - 0.004f, lineH), TextAlignment.Left | TextAlignment.VerticalCenter, vCol, menuInfoFont);
+                                cy += lineH;
+                                continue;
+                            } else {
+                                e.Graphics.DrawText(kPart, new System.Drawing.RectangleF(infoX, cy, cardW, 0.021f), TextAlignment.Left | TextAlignment.VerticalCenter, colSlate, menuCardSmallFont);
+                                cy += 0.021f;
+                                List<string> vWrapped = WrapMenuTextLines(vPart, 46);
+                                for (int w = 0; w < vWrapped.Count && cy < maxBodyY; w++) {
+                                    e.Graphics.DrawText("  " + vWrapped[w], new System.Drawing.RectangleF(infoX, cy, cardW, lineH), TextAlignment.Left | TextAlignment.VerticalCenter, vCol, menuInfoFont);
+                                    cy += lineH;
+                                }
+                                continue;
+                            }
+                        }
+                    }
+
+                    System.Drawing.Color pCol = (raw.StartsWith("- ") || raw.StartsWith("* ")) ? colCyan : colWhite;
+                    List<string> wrapped = WrapMenuTextLines(raw, 48);
+                    for (int w = 0; w < wrapped.Count && cy < maxBodyY; w++) {
+                        e.Graphics.DrawText(wrapped[w], new System.Drawing.RectangleF(infoX, cy, cardW, lineH), TextAlignment.Left | TextAlignment.VerticalCenter, pCol, menuInfoFont);
+                        cy += lineH;
+                    }
+                }
+            }
+
+            // 3. Separador inferior + pie de accion consistente
+            cy += 0.006f;
+            e.Graphics.DrawText(dividerText, new System.Drawing.RectangleF(infoX, cy, cardW, 0.013f), TextAlignment.Left | TextAlignment.VerticalCenter, colDivider, menuCardSmallFont);
+            cy += 0.016f;
+
+            string footerText;
+            System.Drawing.Color footerCol;
+            if (selectedEntry.RequiresConfirm && confirmPendingIndex == selIdx) {
+                footerText = L(">> ENTER de nuevo para CONFIRMAR (Esc cancela) <<", ">> Press ENTER again to CONFIRM (Esc cancels) <<");
+                footerCol = System.Drawing.Color.FromArgb(255, 255, 175, 65);
+            } else if (selectedEntry.IsAction && selectedEntry.RequiresConfirm) {
+                footerText = L("[ENTER] Ejecutar accion (requiere confirmacion)", "[ENTER] Execute action (requires confirmation)");
+                footerCol = colGold;
+            } else if (selectedEntry.IsAction) {
+                footerText = L("[ENTER] Seleccionar / ejecutar", "[ENTER] Select / execute");
+                footerCol = colGreen;
+            } else {
+                footerText = L("Informacion (solo lectura)", "Information (read-only)");
+                footerCol = colSlate;
+            }
+            e.Graphics.DrawText(footerText, new System.Drawing.RectangleF(infoX, cy, cardW + 0.02f, 0.024f), TextAlignment.Left | TextAlignment.VerticalCenter, footerCol, menuCardSmallFont);
+        }
+
+        private System.Drawing.Color GetVehicleStatColor(int score) {
+            if (score <= 3) return System.Drawing.Color.FromArgb(255, 255, 118, 108);
+            if (score <= 5) return System.Drawing.Color.FromArgb(255, 255, 206, 98);
+            if (score <= 7) return System.Drawing.Color.FromArgb(255, 138, 245, 142);
+            return System.Drawing.Color.FromArgb(255, 95, 238, 255);
+        }
+
+        private string GetVehicleStatTierLabel(int score) {
+            if (score <= 3) return L("Basico", "Basic");
+            if (score <= 5) return L("Medio", "Medium");
+            if (score <= 7) return L("Alto", "High");
+            return L("Elite", "Elite");
+        }
+
+        private string BuildStatBarVisualOnly(int score) {
+            StringBuilder sb = new StringBuilder(12);
+            sb.Append('[');
+            for (int i = 0; i < 10; i++) sb.Append(i < score ? '|' : '.');
+            sb.Append(']');
+            return sb.ToString();
+        }
+
+        private void DrawVehicleStatRow(GTA.GraphicsEventArgs e, float x, float y, float h, string label, int score) {
+            System.Drawing.Color colLabel = System.Drawing.Color.FromArgb(255, 182, 202, 224);
+            System.Drawing.Color colStat = GetVehicleStatColor(score);
+            string bar = BuildStatBarVisualOnly(score);
+            string rating = score + "/10";
+            string tier = "(" + GetVehicleStatTierLabel(score) + ")";
+
+            e.Graphics.DrawText(label, new System.Drawing.RectangleF(x, y, 0.122f, h), TextAlignment.Left | TextAlignment.VerticalCenter, colLabel, menuInfoFont);
+            e.Graphics.DrawText(bar, new System.Drawing.RectangleF(x + 0.124f, y, 0.105f, h), TextAlignment.Left | TextAlignment.VerticalCenter, colStat, menuInfoFont);
+            e.Graphics.DrawText(rating, new System.Drawing.RectangleF(x + 0.232f, y, 0.056f, h), TextAlignment.Left | TextAlignment.VerticalCenter, System.Drawing.Color.FromArgb(255, 245, 250, 255), menuInfoFont);
+            e.Graphics.DrawText(tier, new System.Drawing.RectangleF(x + 0.290f, y, 0.125f, h), TextAlignment.Left | TextAlignment.VerticalCenter, colStat, menuCardSmallFont);
+        }
+
+        private bool DrawFixerVehicleRightPanel(GTA.GraphicsEventArgs e, float infoX, float infoY, float infoW, MenuEntry selectedEntry, int selIdx) {
+            if (activeFixerZone == null) return false;
+            List<VehicleCatalogItem> list;
+            if (!fixerVehicleCatalog.TryGetValue(activeFixerZone.Id, out list) || list == null || list.Count == 0) return false;
+
+            float cardW = infoW + 0.025f;
+            System.Drawing.Color colGold = System.Drawing.Color.FromArgb(255, 255, 228, 112);
+            System.Drawing.Color colCyan = System.Drawing.Color.FromArgb(255, 128, 226, 255);
+            System.Drawing.Color colSlate = System.Drawing.Color.FromArgb(255, 178, 198, 220);
+            System.Drawing.Color colDivider = System.Drawing.Color.FromArgb(255, 112, 168, 218);
+            System.Drawing.Color colWhite = System.Drawing.Color.FromArgb(255, 244, 248, 255);
+            System.Drawing.Color colGreen = System.Drawing.Color.FromArgb(255, 122, 255, 152);
+            System.Drawing.Color colRed = System.Drawing.Color.FromArgb(255, 255, 118, 112);
+            System.Drawing.Color colAmber = System.Drawing.Color.FromArgb(255, 255, 202, 118);
+            const string dividerText = "--------------------------------------------";
+
+            VehicleColorOption colOpt = GetSelectedVehicleColor();
+            string colorName = useEnglish ? colOpt.NameEn : colOpt.NameEs;
+            System.Drawing.Color swatchCol = GetColorSwatchDisplayColor(colOpt.Color);
+
+            // Fila 1: selector de pintura y resumen de garaje (coche + moto)
+            if (selIdx == 1) {
+                float y = infoY;
+                e.Graphics.DrawText(L("TALLER DE PINTURA", "PAINT SHOP"), new System.Drawing.RectangleF(infoX, y, cardW - 0.09f, 0.032f), TextAlignment.Left | TextAlignment.VerticalCenter, colGold, menuCardTitleFont);
+                e.Graphics.DrawText("[" + (selectedVehicleColorIndex + 1) + "/" + Math.Max(1, vehicleColorPalette.Count) + "]", new System.Drawing.RectangleF(infoX + cardW - 0.09f, y, 0.09f, 0.032f), TextAlignment.Right | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+                y += 0.032f;
+
+                e.Graphics.DrawText(L("Color activo: ", "Active paint: "), new System.Drawing.RectangleF(infoX, y, 0.13f, 0.025f), TextAlignment.Left | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+                e.Graphics.DrawText("< " + colorName + " >", new System.Drawing.RectangleF(infoX + 0.132f, y, cardW - 0.132f, 0.025f), TextAlignment.Left | TextAlignment.VerticalCenter, swatchCol, menuBodyFont);
+                y += 0.026f;
+
+                e.Graphics.DrawText(dividerText, new System.Drawing.RectangleF(infoX, y, cardW, 0.016f), TextAlignment.Left | TextAlignment.VerticalCenter, colDivider, menuCardSmallFont);
+                y += 0.019f;
+
+                e.Graphics.DrawText(L("Usa Izquierda / Derecha (o NumPad4 / NumPad6) para cambiar la pintura en vivo.", "Use Left / Right (or NumPad4 / NumPad6) to preview paint live."), new System.Drawing.RectangleF(infoX, y, cardW, 0.044f), TextAlignment.Left | TextAlignment.Top, colWhite, menuInfoFont);
+                y += 0.046f;
+
+                e.Graphics.DrawText(L("Garaje: puedes tener 1 coche y 1 moto personal a la vez.", "Garage: you can own 1 personal car and 1 personal bike at once."), new System.Drawing.RectangleF(infoX, y, cardW, 0.024f), TextAlignment.Left | TextAlignment.VerticalCenter, colCyan, menuCardSmallFont);
+                y += 0.025f;
+
+                e.Graphics.DrawText(L("Tip: cambia la zona del showroom 3D en F10 > Ajustes del mod.", "Tip: move this 3D showroom spot via F10 > Mod Settings."), new System.Drawing.RectangleF(infoX, y, cardW, 0.024f), TextAlignment.Left | TextAlignment.VerticalCenter, colSlate, menuCardSmallFont);
+                y += 0.028f;
+
+                PersonalVehicleData carSlot = GetPersonalSlot(PersonalSlotCar);
+                PersonalVehicleData bikeSlot = GetPersonalSlot(PersonalSlotBike);
+                if (carSlot.HasVehicle || bikeSlot.HasVehicle) {
+                    e.Graphics.DrawText(dividerText, new System.Drawing.RectangleF(infoX, y, cardW, 0.016f), TextAlignment.Left | TextAlignment.VerticalCenter, colDivider, menuCardSmallFont);
+                    y += 0.018f;
+                    if (carSlot.HasVehicle) {
+                        int carTrade = GetPersonalVehicleTradeInValue(PersonalSlotCar);
+                        e.Graphics.DrawText(L("Coche:", "Car:"), new System.Drawing.RectangleF(infoX, y, 0.075f, 0.024f), TextAlignment.Left | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+                        e.Graphics.DrawText(carSlot.DisplayName, new System.Drawing.RectangleF(infoX + 0.078f, y, 0.215f, 0.024f), TextAlignment.Left | TextAlignment.VerticalCenter, colGreen, menuInfoFont);
+                        e.Graphics.DrawText("(-$" + carTrade.ToString("N0", CultureInfo.InvariantCulture) + ")", new System.Drawing.RectangleF(infoX + 0.295f, y, 0.125f, 0.024f), TextAlignment.Right | TextAlignment.VerticalCenter, colGold, menuCardSmallFont);
+                        y += 0.024f;
+                    }
+                    if (bikeSlot.HasVehicle) {
+                        int bikeTrade = GetPersonalVehicleTradeInValue(PersonalSlotBike);
+                        e.Graphics.DrawText(L("Moto:", "Bike:"), new System.Drawing.RectangleF(infoX, y, 0.075f, 0.024f), TextAlignment.Left | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+                        e.Graphics.DrawText(bikeSlot.DisplayName, new System.Drawing.RectangleF(infoX + 0.078f, y, 0.215f, 0.024f), TextAlignment.Left | TextAlignment.VerticalCenter, colGreen, menuInfoFont);
+                        e.Graphics.DrawText("(-$" + bikeTrade.ToString("N0", CultureInfo.InvariantCulture) + ")", new System.Drawing.RectangleF(infoX + 0.295f, y, 0.125f, 0.024f), TextAlignment.Right | TextAlignment.VerticalCenter, colGold, menuCardSmallFont);
+                    }
+                }
+                return true;
+            }
+
+            // Fila 0 (< Volver): deja el texto estandar limpio
+            if (selIdx < 2) return false;
+
+            int catalogIdx = selIdx - 2;
+            if (catalogIdx < 0 || catalogIdx >= list.Count) return false;
+
+            VehicleCatalogItem item = list[catalogIdx];
+            int itemSlot = GetPersonalVehicleSlotForBike(item.IsBike);
+            PersonalVehicleData slotData = GetPersonalSlot(itemSlot);
+            int tradeIn = GetPersonalVehicleTradeInValue(itemSlot);
+            int netCost = Math.Max(0, item.BasePrice - tradeIn);
+            int recoveryCost = CalculateVehicleRepairCost(null, item.BasePrice, true);
+            bool ownedSame = slotData.HasVehicle && string.Equals(slotData.ModelName, item.ModelName, StringComparison.OrdinalIgnoreCase);
+            bool affordable = (cachedMenuPlayerMoney >= netCost);
+
+            float cy = infoY;
+            float rowH = 0.024f;
+
+            // 1. Titulo del vehiculo + contador del catalogo
+            string countTag = "[" + (catalogIdx + 1) + "/" + list.Count + "]";
+            e.Graphics.DrawText(item.DisplayName, new System.Drawing.RectangleF(infoX, cy, cardW - 0.085f, 0.031f), TextAlignment.Left | TextAlignment.VerticalCenter, ownedSame ? colGreen : colGold, menuCardTitleFont);
+            e.Graphics.DrawText(countTag, new System.Drawing.RectangleF(infoX + cardW - 0.085f, cy, 0.085f, 0.031f), TextAlignment.Right | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+            cy += 0.031f;
+
+            // 2. Categoria + insignia de isla / estado propio
+            string rightBadge = ownedSame ? L("[TU VEHICULO]", "[OWNED]") : activeFixerZone.Id.ToUpperInvariant();
+            System.Drawing.Color badgeCol = ownedSame ? colGreen : colAmber;
+            e.Graphics.DrawText(item.Category, new System.Drawing.RectangleF(infoX, cy, cardW - 0.135f, 0.022f), TextAlignment.Left | TextAlignment.VerticalCenter, colCyan, menuInfoFont);
+            e.Graphics.DrawText(rightBadge, new System.Drawing.RectangleF(infoX + cardW - 0.135f, cy, 0.135f, 0.022f), TextAlignment.Right | TextAlignment.VerticalCenter, badgeCol, menuCardSmallFont);
+            cy += 0.023f;
+
+            // Separador superior
+            e.Graphics.DrawText(dividerText, new System.Drawing.RectangleF(infoX, cy, cardW, 0.014f), TextAlignment.Left | TextAlignment.VerticalCenter, colDivider, menuCardSmallFont);
+            cy += 0.016f;
+
+            // 3. Especificaciones tecnicas reales de handling.dat
+            VehicleHandlingSpecs sp;
+            if (handlingSpecsByModel.TryGetValue(item.ModelName, out sp) && sp != null && sp.TopSpeedKmh > 1.0f) {
+                int kmh = Math.Max(40, (int)Math.Round(sp.TopSpeedKmh));
+                int mass = Math.Max(100, (int)Math.Round(sp.MassKg));
+                int gears = Math.Max(1, sp.Gears);
+
+                string driveLabel;
+                System.Drawing.Color driveCol;
+                if (item.IsBike) {
+                    driveLabel = L("Trasera (Moto)", "Rear (Bike)");
+                    driveCol = colAmber;
+                } else if (sp.DriveBias >= 0.9f) {
+                    driveLabel = L("Delantera (FWD)", "Front (FWD)");
+                    driveCol = colCyan;
+                } else if (sp.DriveBias <= 0.1f) {
+                    driveLabel = L("Trasera (RWD)", "Rear (RWD)");
+                    driveCol = colGold;
+                } else {
+                    driveLabel = L("Total (AWD)", "All-Wheel (AWD)");
+                    driveCol = colGreen;
+                }
+
+                System.Drawing.Color speedCol = (kmh >= 165) ? colGold : ((kmh >= 145) ? colCyan : colWhite);
+
+                // Fila A: Vel. max + Traccion
+                e.Graphics.DrawText(L("Vel. max:", "Top speed:"), new System.Drawing.RectangleF(infoX, cy, 0.100f, rowH), TextAlignment.Left | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+                e.Graphics.DrawText(kmh + " km/h", new System.Drawing.RectangleF(infoX + 0.102f, cy, 0.112f, rowH), TextAlignment.Left | TextAlignment.VerticalCenter, speedCol, menuInfoFont);
+                e.Graphics.DrawText(L("Traccion:", "Drive:"), new System.Drawing.RectangleF(infoX + 0.216f, cy, 0.090f, rowH), TextAlignment.Left | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+                e.Graphics.DrawText(driveLabel, new System.Drawing.RectangleF(infoX + 0.306f, cy, 0.130f, rowH), TextAlignment.Left | TextAlignment.VerticalCenter, driveCol, menuInfoFont);
+                cy += rowH;
+
+                // Fila B: Peso + Marchas
+                e.Graphics.DrawText(L("Peso:", "Weight:"), new System.Drawing.RectangleF(infoX, cy, 0.100f, rowH), TextAlignment.Left | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+                e.Graphics.DrawText(mass.ToString("N0", CultureInfo.InvariantCulture) + " kg", new System.Drawing.RectangleF(infoX + 0.102f, cy, 0.112f, rowH), TextAlignment.Left | TextAlignment.VerticalCenter, colWhite, menuInfoFont);
+                e.Graphics.DrawText(L("Marchas:", "Gears:"), new System.Drawing.RectangleF(infoX + 0.216f, cy, 0.090f, rowH), TextAlignment.Left | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+                e.Graphics.DrawText(gears + L(" vel.", " spd"), new System.Drawing.RectangleF(infoX + 0.306f, cy, 0.130f, rowH), TextAlignment.Left | TextAlignment.VerticalCenter, colWhite, menuInfoFont);
+                cy += rowH + 0.002f;
+
+                // Barras coloreadas de rendimiento (3 filas alineadas)
+                int accelScore = CalcStatScore10(sp.DriveForce, 0.11f, 0.27f);
+                int gripScore = CalcStatScore10(sp.TractionMax, 0.85f, 1.50f);
+                int brakeScore = CalcStatScore10(sp.BrakeForce, 0.16f, 0.45f);
+                DrawVehicleStatRow(e, infoX, cy, rowH, L("Aceleracion:", "Accel:"), accelScore);
+                cy += rowH;
+                DrawVehicleStatRow(e, infoX, cy, rowH, L("Manejo:", "Handling:"), gripScore);
+                cy += rowH;
+                DrawVehicleStatRow(e, infoX, cy, rowH, L("Frenos:", "Brakes:"), brakeScore);
+                cy += rowH;
+            }
+
+            // Separador inferior
+            e.Graphics.DrawText(dividerText, new System.Drawing.RectangleF(infoX, cy, cardW, 0.014f), TextAlignment.Left | TextAlignment.VerticalCenter, colDivider, menuCardSmallFont);
+            cy += 0.016f;
+
+            // 4. Pintura elegida + Variante/Extras en vivo
+            float compactRowH = 0.022f;
+            e.Graphics.DrawText(L("Pintura:", "Paint:"), new System.Drawing.RectangleF(infoX, cy, 0.088f, compactRowH), TextAlignment.Left | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+            e.Graphics.DrawText(colorName, new System.Drawing.RectangleF(infoX + 0.090f, cy, 0.175f, compactRowH), TextAlignment.Left | TextAlignment.VerticalCenter, swatchCol, menuInfoFont);
+            e.Graphics.DrawText(L("< Izq/Der >", "< Left/Right >"), new System.Drawing.RectangleF(infoX + 0.266f, cy, 0.165f, compactRowH), TextAlignment.Left | TextAlignment.VerticalCenter, System.Drawing.Color.FromArgb(255, 148, 198, 232), menuCardSmallFont);
+            cy += compactRowH;
+
+            bool hasVariants;
+            string variantText = GetCurrentShowroomVariantLabel(out hasVariants);
+            e.Graphics.DrawText(L("Variante:", "Variant:"), new System.Drawing.RectangleF(infoX, cy, 0.088f, compactRowH), TextAlignment.Left | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+            e.Graphics.DrawText(variantText, new System.Drawing.RectangleF(infoX + 0.090f, cy, 0.165f, compactRowH), TextAlignment.Left | TextAlignment.VerticalCenter, hasVariants ? colAmber : colSlate, menuCardSmallFont);
+            if (hasVariants) {
+                e.Graphics.DrawText(L("[Tab / Espacio / Num5]", "[Tab / Space / Num5]"), new System.Drawing.RectangleF(infoX + 0.256f, cy, 0.185f, compactRowH), TextAlignment.Left | TextAlignment.VerticalCenter, System.Drawing.Color.FromArgb(255, 155, 225, 255), menuCardSmallFont);
+            }
+            cy += compactRowH;
+
+            // 5. Precio, intercambio y seguro de recuperacion
+            System.Drawing.Color priceCol = affordable ? colGreen : colRed;
+            if (tradeIn > 0) {
+                e.Graphics.DrawText(L("Catalogo:", "Catalog:"), new System.Drawing.RectangleF(infoX, cy, 0.095f, compactRowH), TextAlignment.Left | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+                e.Graphics.DrawText("$" + item.BasePrice.ToString("N0", CultureInfo.InvariantCulture), new System.Drawing.RectangleF(infoX + 0.097f, cy, 0.115f, compactRowH), TextAlignment.Left | TextAlignment.VerticalCenter, colWhite, menuInfoFont);
+                e.Graphics.DrawText(L("Intercambio:", "Trade-in:"), new System.Drawing.RectangleF(infoX + 0.214f, cy, 0.110f, compactRowH), TextAlignment.Left | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+                e.Graphics.DrawText("-$" + tradeIn.ToString("N0", CultureInfo.InvariantCulture), new System.Drawing.RectangleF(infoX + 0.326f, cy, 0.110f, compactRowH), TextAlignment.Left | TextAlignment.VerticalCenter, colGold, menuInfoFont);
+                cy += compactRowH;
+
+                e.Graphics.DrawText(L("Total:", "Net:"), new System.Drawing.RectangleF(infoX, cy, 0.095f, compactRowH), TextAlignment.Left | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+                e.Graphics.DrawText("$" + netCost.ToString("N0", CultureInfo.InvariantCulture), new System.Drawing.RectangleF(infoX + 0.097f, cy, 0.115f, compactRowH), TextAlignment.Left | TextAlignment.VerticalCenter, priceCol, menuInfoFont);
+                e.Graphics.DrawText(L("Seguro:", "Recovery:"), new System.Drawing.RectangleF(infoX + 0.214f, cy, 0.110f, compactRowH), TextAlignment.Left | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+                e.Graphics.DrawText("$" + recoveryCost.ToString("N0", CultureInfo.InvariantCulture), new System.Drawing.RectangleF(infoX + 0.326f, cy, 0.110f, compactRowH), TextAlignment.Left | TextAlignment.VerticalCenter, colAmber, menuInfoFont);
+                cy += compactRowH;
+            } else {
+                e.Graphics.DrawText(L("Precio:", "Price:"), new System.Drawing.RectangleF(infoX, cy, 0.088f, compactRowH), TextAlignment.Left | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+                e.Graphics.DrawText("$" + item.BasePrice.ToString("N0", CultureInfo.InvariantCulture), new System.Drawing.RectangleF(infoX + 0.090f, cy, 0.122f, compactRowH), TextAlignment.Left | TextAlignment.VerticalCenter, priceCol, menuInfoFont);
+                e.Graphics.DrawText(L("Seguro:", "Recovery:"), new System.Drawing.RectangleF(infoX + 0.214f, cy, 0.105f, compactRowH), TextAlignment.Left | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+                e.Graphics.DrawText("$" + recoveryCost.ToString("N0", CultureInfo.InvariantCulture), new System.Drawing.RectangleF(infoX + 0.320f, cy, 0.115f, compactRowH), TextAlignment.Left | TextAlignment.VerticalCenter, colAmber, menuInfoFont);
+                cy += compactRowH;
+            }
+
+            // 6. Pie de accion coloreado
+            cy += 0.005f;
+            string footerText;
+            System.Drawing.Color footerCol;
+            if (selectedEntry.RequiresConfirm && confirmPendingIndex == selIdx) {
+                footerText = L(">> ENTER de nuevo para CONFIRMAR compra (Esc cancela) <<", ">> Press ENTER again to CONFIRM purchase (Esc cancels) <<");
+                footerCol = System.Drawing.Color.FromArgb(255, 255, 175, 65);
+            } else if (!affordable) {
+                int missing = netCost - cachedMenuPlayerMoney;
+                footerText = L("Fondos insuficientes: faltan $", "Insufficient funds: need $") + missing.ToString("N0", CultureInfo.InvariantCulture) + L(" mas", " more");
+                footerCol = colRed;
+            } else if (ownedSame) {
+                footerText = L("[ENTER] Recomprar este modelo con la pintura elegida", "[ENTER] Re-buy this model with selected paint");
+                footerCol = colGreen;
+            } else if (selectedEntry.RequiresConfirm) {
+                footerText = item.IsBike
+                    ? L("[ENTER] Comprar e intercambiar tu moto actual (pide confirmar)", "[ENTER] Buy & trade in your current bike (confirm required)")
+                    : L("[ENTER] Comprar e intercambiar tu coche actual (pide confirmar)", "[ENTER] Buy & trade in your current car (confirm required)");
+                footerCol = colGold;
+            } else {
+                footerText = item.IsBike
+                    ? L("[ENTER] Comprar moto (slot de moto libre) y recibir entrega", "[ENTER] Buy bike (bike slot free) & deliver now")
+                    : L("[ENTER] Comprar coche (slot de coche libre) y recibir entrega", "[ENTER] Buy car (car slot free) & deliver now");
+                footerCol = colGreen;
+            }
+            e.Graphics.DrawText(footerText, new System.Drawing.RectangleF(infoX, cy, cardW + 0.02f, 0.025f), TextAlignment.Left | TextAlignment.VerticalCenter, footerCol, menuCardSmallFont);
+            return true;
+        }
+
+        private void DrawGuardStatRow(GTA.GraphicsEventArgs e, float x, float y, float h, string label, int score, string valueText) {
+            System.Drawing.Color colLabel = System.Drawing.Color.FromArgb(255, 182, 202, 224);
+            System.Drawing.Color colStat = GetVehicleStatColor(score);
+            string bar = BuildStatBarVisualOnly(score);
+            string tier = "(" + GetVehicleStatTierLabel(score) + ")";
+
+            e.Graphics.DrawText(label, new System.Drawing.RectangleF(x, y, 0.115f, h), TextAlignment.Left | TextAlignment.VerticalCenter, colLabel, menuInfoFont);
+            e.Graphics.DrawText(bar, new System.Drawing.RectangleF(x + 0.118f, y, 0.105f, h), TextAlignment.Left | TextAlignment.VerticalCenter, colStat, menuInfoFont);
+            e.Graphics.DrawText(valueText, new System.Drawing.RectangleF(x + 0.226f, y, 0.068f, h), TextAlignment.Left | TextAlignment.VerticalCenter, System.Drawing.Color.FromArgb(255, 245, 250, 255), menuInfoFont);
+            e.Graphics.DrawText(tier, new System.Drawing.RectangleF(x + 0.296f, y, 0.125f, h), TextAlignment.Left | TextAlignment.VerticalCenter, colStat, menuCardSmallFont);
+        }
+
+        private bool DrawFixerGuardRightPanel(GTA.GraphicsEventArgs e, float infoX, float infoY, float infoW, MenuEntry selectedEntry, int selIdx) {
+            if (activeFixerZone == null) return false;
+            if (selIdx == 0) return false;
+
+            float cardW = infoW + 0.025f;
+            System.Drawing.Color colGold = System.Drawing.Color.FromArgb(255, 255, 228, 112);
+            System.Drawing.Color colCyan = System.Drawing.Color.FromArgb(255, 128, 226, 255);
+            System.Drawing.Color colSlate = System.Drawing.Color.FromArgb(255, 178, 198, 220);
+            System.Drawing.Color colDivider = System.Drawing.Color.FromArgb(255, 112, 168, 218);
+            System.Drawing.Color colWhite = System.Drawing.Color.FromArgb(255, 244, 248, 255);
+            System.Drawing.Color colGreen = System.Drawing.Color.FromArgb(255, 122, 255, 152);
+            System.Drawing.Color colRed = System.Drawing.Color.FromArgb(255, 255, 118, 112);
+            System.Drawing.Color colAmber = System.Drawing.Color.FromArgb(255, 255, 202, 118);
+            const string dividerText = "--------------------------------------------";
+
+            int freeLeft = Math.Max(0, GetRemainingGuardSlots() - fixerHireCart.Count);
+            int cartCost = GetFixerCartTotalCost();
+
+            // Tarjeta de resumen de pedido de taxi en fixer_hire (filas 1 y 2 cuando hay carrito)
+            if (menuView == "fixer_hire" && fixerHireCart.Count > 0 && (selIdx == 1 || selIdx == 2)) {
+                float y = infoY;
+                bool isConfirmRow = (selIdx == 1);
+                e.Graphics.DrawText(isConfirmRow ? L("PEDIDO DE TAXI", "TAXI ORDER") : L("VACIAR PEDIDO", "CLEAR ORDER"), new System.Drawing.RectangleF(infoX, y, cardW - 0.09f, 0.032f), TextAlignment.Left | TextAlignment.VerticalCenter, isConfirmRow ? colGreen : colAmber, menuCardTitleFont);
+                e.Graphics.DrawText("[" + fixerHireCart.Count + "/3]", new System.Drawing.RectangleF(infoX + cardW - 0.09f, y, 0.09f, 0.032f), TextAlignment.Right | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+                y += 0.032f;
+
+                e.Graphics.DrawText(L("Llegaran juntos en 1 solo taxi compartido", "Arriving together in 1 shared taxi"), new System.Drawing.RectangleF(infoX, y, cardW, 0.022f), TextAlignment.Left | TextAlignment.VerticalCenter, colCyan, menuInfoFont);
+                y += 0.024f;
+
+                e.Graphics.DrawText(dividerText, new System.Drawing.RectangleF(infoX, y, cardW, 0.014f), TextAlignment.Left | TextAlignment.VerticalCenter, colDivider, menuCardSmallFont);
+                y += 0.017f;
+
+                for (int i = 0; i < fixerHireCart.Count; i++) {
+                    PendingHireItem it = fixerHireCart[i];
+                    string skName = (it.Skin != null && !string.IsNullOrEmpty(it.Skin.Label)) ? it.Skin.Label : L("Estandar", "Standard");
+                    e.Graphics.DrawText((i + 1) + ". " + it.RoleName + " - " + skName, new System.Drawing.RectangleF(infoX, y, cardW - 0.105f, 0.024f), TextAlignment.Left | TextAlignment.VerticalCenter, colWhite, menuInfoFont);
+                    e.Graphics.DrawText("$" + it.Cost.ToString("N0", CultureInfo.InvariantCulture), new System.Drawing.RectangleF(infoX + cardW - 0.105f, y, 0.105f, 0.024f), TextAlignment.Right | TextAlignment.VerticalCenter, colGold, menuInfoFont);
+                    y += 0.025f;
+                }
+
+                y += 0.004f;
+                e.Graphics.DrawText(dividerText, new System.Drawing.RectangleF(infoX, y, cardW, 0.014f), TextAlignment.Left | TextAlignment.VerticalCenter, colDivider, menuCardSmallFont);
+                y += 0.017f;
+
+                bool canPayCart = (cachedMenuPlayerMoney >= cartCost);
+                e.Graphics.DrawText(L("Total:", "Total:"), new System.Drawing.RectangleF(infoX, y, 0.088f, 0.024f), TextAlignment.Left | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+                e.Graphics.DrawText("$" + cartCost.ToString("N0", CultureInfo.InvariantCulture), new System.Drawing.RectangleF(infoX + 0.090f, y, 0.125f, 0.024f), TextAlignment.Left | TextAlignment.VerticalCenter, canPayCart ? colGreen : colRed, menuInfoFont);
+                e.Graphics.DrawText(L("Huecos libres:", "Free slots:"), new System.Drawing.RectangleF(infoX + 0.220f, y, 0.115f, 0.024f), TextAlignment.Left | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+                e.Graphics.DrawText(freeLeft.ToString(), new System.Drawing.RectangleF(infoX + 0.338f, y, 0.085f, 0.024f), TextAlignment.Left | TextAlignment.VerticalCenter, freeLeft > 0 ? colCyan : colAmber, menuInfoFont);
+                y += 0.029f;
+
+                string fText;
+                System.Drawing.Color fCol;
+                if (isConfirmRow) {
+                    if (selectedEntry.RequiresConfirm && confirmPendingIndex == selIdx) {
+                        fText = L(">> ENTER de nuevo para CONFIRMAR y pedir taxi <<", ">> Press ENTER again to CONFIRM & call taxi <<");
+                        fCol = System.Drawing.Color.FromArgb(255, 255, 175, 65);
+                    } else if (!canPayCart) {
+                        fText = L("Fondos insuficientes: faltan $", "Insufficient funds: need $") + (cartCost - cachedMenuPlayerMoney).ToString("N0", CultureInfo.InvariantCulture);
+                        fCol = colRed;
+                    } else {
+                        fText = L("[ENTER] Confirmar pedido y despachar taxi (pide confirmar)", "[ENTER] Confirm order & dispatch taxi (confirm required)");
+                        fCol = colGreen;
+                    }
+                } else {
+                    fText = L("[ENTER] Vaciar pedido sin cobrar nada", "[ENTER] Clear order with no charge");
+                    fCol = colAmber;
+                }
+                e.Graphics.DrawText(fText, new System.Drawing.RectangleF(infoX, y, cardW + 0.02f, 0.025f), TextAlignment.Left | TextAlignment.VerticalCenter, fCol, menuCardSmallFont);
+                return true;
+            }
+
+            // Resolver rol + skin actualmente seleccionados
+            GuardTier tier;
+            SkinOption skin;
+            int itemNum = 1;
+            int itemTotal = 1;
+            int skinNum = 1;
+            int skinTotal = 1;
+            string groupLabel = "";
+            bool isGroupView = (menuView == "fixer_skin_group");
+            bool isSkinView = (menuView == "fixer_skin");
+
+            if (isGroupView) {
+                tier = fixerSelectedTier;
+                List<SkinGroup> groups = GetSkinGroupsForTier(tier);
+                if (groups == null || groups.Count == 0) return false;
+                int gIdx = selIdx - 1;
+                if (gIdx < 0 || gIdx >= groups.Count) return false;
+                SkinGroup grp = groups[gIdx];
+                groupLabel = useEnglish ? grp.NameEn : grp.NameEs;
+                itemNum = gIdx + 1;
+                itemTotal = groups.Count;
+                SkinOption[] gSkins = grp.Skins;
+                if (gSkins == null || gSkins.Length == 0) return false;
+                int sIdx = GetSelectedSkinIndexInGroup(tier, gIdx);
+                skin = gSkins[sIdx];
+                skinNum = sIdx + 1;
+                skinTotal = gSkins.Length;
+            } else if (isSkinView) {
+                tier = fixerSelectedTier;
+                SkinOption[] skins = null;
+                List<SkinGroup> groups = GetSkinGroupsForTier(tier);
+                if (groups != null && groups.Count > 0) {
+                    int gIdx = fixerSelectedSkinGroupIndex;
+                    if (gIdx < 0 || gIdx >= groups.Count) gIdx = 0;
+                    skins = groups[gIdx].Skins;
+                    if (groups.Count > 1) groupLabel = useEnglish ? groups[gIdx].NameEn : groups[gIdx].NameEs;
+                }
+                if (skins == null || skins.Length == 0) {
+                    if (!tierSkins.TryGetValue(tier, out skins) || skins == null || skins.Length == 0) return false;
+                }
+                int skIdx = selIdx - 1;
+                if (skIdx < 0 || skIdx >= skins.Length) return false;
+                skin = skins[skIdx];
+                itemNum = skIdx + 1;
+                itemTotal = skins.Length;
+                skinNum = skIdx + 1;
+                skinTotal = skins.Length;
+            } else {
+                if (activeFixerZone.AvailableTiers == null || activeFixerZone.AvailableTiers.Length == 0) return false;
+                int roleIdx = selIdx - GetFixerHireFirstRoleIndex();
+                if (roleIdx < 0 || roleIdx >= activeFixerZone.AvailableTiers.Length) return false;
+                tier = activeFixerZone.AvailableTiers[roleIdx];
+                itemNum = roleIdx + 1;
+                itemTotal = activeFixerZone.AvailableTiers.Length;
+                SkinOption[] skins;
+                if (tierSkins.TryGetValue(tier, out skins) && skins != null && skins.Length > 0) {
+                    int sIdx = 0;
+                    if (!selectedSkinIndexByTier.TryGetValue(tier, out sIdx) || sIdx < 0 || sIdx >= skins.Length) sIdx = 0;
+                    skin = skins[sIdx];
+                    skinNum = sIdx + 1;
+                    skinTotal = skins.Length;
+                } else {
+                    skin = new SkinOption("M_Y_BOUNCER_02", L("Estandar", "Standard"), false);
+                }
+            }
+
+            string roleName, extra;
+            int cost, maxHp, maxArm, acc, sal, kits;
+            Weapon w1, w2;
+            bool helmet;
+            GetTierPreviewStats(tier, out roleName, out cost, out maxHp, out maxArm, out acc, out sal, out kits, out w1, out w2, out helmet, out extra);
+
+            bool affordable = (cachedMenuPlayerMoney >= (cartCost + cost));
+            bool hasFreeSlot = (freeLeft > 0 && fixerHireCart.Count < 3);
+
+            float cy = infoY;
+            float rowH = 0.0215f;
+
+            // 1. Cabecera: Rol / Categoria / Skin + contador [i/N]
+            string headerTitle = isGroupView ? groupLabel : (isSkinView ? skin.Label : roleName);
+            e.Graphics.DrawText(headerTitle, new System.Drawing.RectangleF(infoX, cy, cardW - 0.085f, 0.029f), TextAlignment.Left | TextAlignment.VerticalCenter, colGold, menuCardTitleFont);
+            e.Graphics.DrawText("[" + itemNum + "/" + itemTotal + "]", new System.Drawing.RectangleF(infoX + cardW - 0.085f, cy, 0.085f, 0.029f), TextAlignment.Right | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+            cy += 0.029f;
+
+            // 2. Especialidad + insignia de rol
+            string rightBadge = activeFixerZone.Id.ToUpperInvariant();
+            System.Drawing.Color badgeCol = colAmber;
+            if (tier == GuardTier.Medic || tier == GuardTier.CombatMedic || tier == GuardTier.Elite) {
+                rightBadge = L("[MEDICO]", "[MEDIC]");
+                badgeCol = colGreen;
+            } else if (tier == GuardTier.Mechanic) {
+                rightBadge = L("[MECANICO]", "[MECHANIC]");
+                badgeCol = colCyan;
+            } else if (helmet) {
+                rightBadge = L("[CASCO]", "[HELMET]");
+                badgeCol = colGold;
+            }
+            string subLine = isGroupView
+                ? (roleName + " - " + skinTotal + L(" skins disponibles", " skins available"))
+                : (isSkinView ? ((!string.IsNullOrEmpty(groupLabel) ? (groupLabel + " | ") : "") + roleName + " - " + extra) : extra);
+            e.Graphics.DrawText(TruncateMenuText(subLine, 36), new System.Drawing.RectangleF(infoX, cy, cardW - 0.125f, 0.021f), TextAlignment.Left | TextAlignment.VerticalCenter, colCyan, menuInfoFont);
+            e.Graphics.DrawText(rightBadge, new System.Drawing.RectangleF(infoX + cardW - 0.125f, cy, 0.125f, 0.021f), TextAlignment.Right | TextAlignment.VerticalCenter, badgeCol, menuCardSmallFont);
+            cy += 0.022f;
+
+            // Separador superior
+            e.Graphics.DrawText(dividerText, new System.Drawing.RectangleF(infoX, cy, cardW, 0.012f), TextAlignment.Left | TextAlignment.VerticalCenter, colDivider, menuCardSmallFont);
+            cy += 0.014f;
+
+            // 3. Equipo y Sueldo en 2 columnas
+            string weaponsText = GetShortWeaponName(w1) + (IsEquippableWeapon(w2) ? (" + " + GetShortWeaponName(w2)) : "");
+            string kitLabel = (tier == GuardTier.Mechanic)
+                ? (initialRepairKits + L(" rep.", " rep"))
+                : (kits > 0 ? (kits + L(" botiq.", " med")) : L("Ninguno", "None"));
+            System.Drawing.Color kitCol = (kits > 0 || tier == GuardTier.Mechanic) ? colGreen : colSlate;
+
+            e.Graphics.DrawText(L("Armas:", "Gear:"), new System.Drawing.RectangleF(infoX, cy, 0.080f, rowH), TextAlignment.Left | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+            e.Graphics.DrawText(TruncateMenuText(weaponsText, 18), new System.Drawing.RectangleF(infoX + 0.082f, cy, 0.155f, rowH), TextAlignment.Left | TextAlignment.VerticalCenter, colWhite, menuInfoFont);
+            e.Graphics.DrawText(L("Sueldo:", "Pay:"), new System.Drawing.RectangleF(infoX + 0.240f, cy, 0.075f, rowH), TextAlignment.Left | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+            e.Graphics.DrawText("$" + sal + "/" + salaryIntervalMinutes + "m", new System.Drawing.RectangleF(infoX + 0.316f, cy, 0.115f, rowH), TextAlignment.Left | TextAlignment.VerticalCenter, colAmber, menuInfoFont);
+            cy += rowH;
+
+            e.Graphics.DrawText(L("Kits:", "Kits:"), new System.Drawing.RectangleF(infoX, cy, 0.080f, rowH), TextAlignment.Left | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+            e.Graphics.DrawText(kitLabel, new System.Drawing.RectangleF(infoX + 0.082f, cy, 0.155f, rowH), TextAlignment.Left | TextAlignment.VerticalCenter, kitCol, menuInfoFont);
+            e.Graphics.DrawText(L("Casco:", "Helmet:"), new System.Drawing.RectangleF(infoX + 0.240f, cy, 0.075f, rowH), TextAlignment.Left | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+            e.Graphics.DrawText(helmet ? L("Si", "Yes") : L("No", "No"), new System.Drawing.RectangleF(infoX + 0.316f, cy, 0.115f, rowH), TextAlignment.Left | TextAlignment.VerticalCenter, helmet ? colGreen : colSlate, menuInfoFont);
+            cy += rowH + 0.002f;
+
+            // 4. Barras coloreadas de combate (Salud, Chaleco, Precision)
+            int hpScore = CalcStatScore10(maxHp, 150.0f, 750.0f);
+            int armScore = (maxArm <= 0) ? 1 : CalcStatScore10(maxArm, 0.0f, 100.0f);
+            int accScore = CalcStatScore10(acc, 25.0f, 95.0f);
+            DrawGuardStatRow(e, infoX, cy, rowH, L("Salud:", "Health:"), hpScore, maxHp.ToString());
+            cy += rowH;
+            DrawGuardStatRow(e, infoX, cy, rowH, L("Chaleco:", "Armor:"), armScore, maxArm.ToString());
+            cy += rowH;
+            DrawGuardStatRow(e, infoX, cy, rowH, L("Precision:", "Accuracy:"), accScore, acc + "%");
+            cy += rowH;
+
+            // Separador inferior
+            e.Graphics.DrawText(dividerText, new System.Drawing.RectangleF(infoX, cy, cardW, 0.012f), TextAlignment.Left | TextAlignment.VerticalCenter, colDivider, menuCardSmallFont);
+            cy += 0.014f;
+
+            // 5. Apariencia actual + Variante de ropa/cara en vivo
+            string genderShort = skin.IsFemale ? "F" : "M";
+            e.Graphics.DrawText(L("Skin:", "Skin:"), new System.Drawing.RectangleF(infoX, cy, 0.088f, rowH), TextAlignment.Left | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+            e.Graphics.DrawText(TruncateMenuText(skin.Label + " (" + genderShort + ")", 19), new System.Drawing.RectangleF(infoX + 0.090f, cy, 0.175f, rowH), TextAlignment.Left | TextAlignment.VerticalCenter, colCyan, menuInfoFont);
+            string skinRightHint = isSkinView
+                ? TruncateMenuText(skin.ModelName, 16)
+                : (L("< Izq/Der ", "< L/R ") + skinNum + "/" + skinTotal + " >");
+            e.Graphics.DrawText(skinRightHint, new System.Drawing.RectangleF(infoX + 0.268f, cy, 0.160f, rowH), TextAlignment.Left | TextAlignment.VerticalCenter, System.Drawing.Color.FromArgb(255, 148, 198, 232), menuCardSmallFont);
+            cy += rowH;
+
+            bool hasGuardVariants;
+            string guardVariantText = GetCurrentGuardVariantLabel(out hasGuardVariants);
+            e.Graphics.DrawText(L("Variante:", "Variant:"), new System.Drawing.RectangleF(infoX, cy, 0.088f, rowH), TextAlignment.Left | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+            e.Graphics.DrawText(guardVariantText, new System.Drawing.RectangleF(infoX + 0.090f, cy, 0.165f, rowH), TextAlignment.Left | TextAlignment.VerticalCenter, hasGuardVariants ? colAmber : colSlate, menuCardSmallFont);
+            if (hasGuardVariants) {
+                e.Graphics.DrawText(L("[Tab / Espacio / Num5]", "[Tab / Space / Num5]"), new System.Drawing.RectangleF(infoX + 0.256f, cy, 0.185f, rowH), TextAlignment.Left | TextAlignment.VerticalCenter, System.Drawing.Color.FromArgb(255, 155, 225, 255), menuCardSmallFont);
+            }
+            cy += rowH;
+
+            // 6. Coste y huecos libres
+            e.Graphics.DrawText(L("Contratar:", "Hire:"), new System.Drawing.RectangleF(infoX, cy, 0.098f, rowH), TextAlignment.Left | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+            e.Graphics.DrawText("$" + cost.ToString("N0", CultureInfo.InvariantCulture), new System.Drawing.RectangleF(infoX + 0.100f, cy, 0.115f, rowH), TextAlignment.Left | TextAlignment.VerticalCenter, affordable ? colGreen : colRed, menuInfoFont);
+            e.Graphics.DrawText(L("Huecos:", "Slots:"), new System.Drawing.RectangleF(infoX + 0.220f, cy, 0.085f, rowH), TextAlignment.Left | TextAlignment.VerticalCenter, colSlate, menuInfoFont);
+            string slotSummary = freeLeft + L(" libres", " free") + (fixerHireCart.Count > 0 ? (" (" + fixerHireCart.Count + L(" taxi)", " cart)")) : "");
+            e.Graphics.DrawText(slotSummary, new System.Drawing.RectangleF(infoX + 0.306f, cy, 0.130f, rowH), TextAlignment.Left | TextAlignment.VerticalCenter, hasFreeSlot ? colGreen : colRed, menuCardSmallFont);
+            cy += rowH + 0.004f;
+
+            // 7. Pie de accion
+            string footerText;
+            System.Drawing.Color footerCol;
+            if (!hasFreeSlot) {
+                footerText = L("Sin huecos libres en el equipo (o maximo 3 en el taxi)", "No free squad slots left (or max 3 per taxi)");
+                footerCol = colRed;
+            } else if (!affordable) {
+                int missing = (cartCost + cost) - cachedMenuPlayerMoney;
+                footerText = L("Fondos insuficientes: faltan $", "Insufficient funds: need $") + missing.ToString("N0", CultureInfo.InvariantCulture) + L(" mas", " more");
+                footerCol = colRed;
+            } else if (isGroupView) {
+                footerText = L("[ENTER] Ver las ", "[ENTER] Browse all ") + skinTotal + L(" skins de ", " skins in ") + groupLabel;
+                footerCol = colGreen;
+            } else if (isSkinView) {
+                bool autoDispatch = (freeLeft <= 1 || (fixerHireCart.Count + 1) >= 3);
+                footerText = autoDispatch
+                    ? L("[ENTER] Anadir con esta variante y pedir taxi ahora", "[ENTER] Add with this variant & dispatch taxi now")
+                    : L("[ENTER] Anadir con esta variante al pedido del taxi", "[ENTER] Add with this variant to taxi order");
+                footerCol = colGreen;
+            } else {
+                bool hasMultiGroups = HasMultipleSkinGroups(tier);
+                footerText = hasMultiGroups
+                    ? L("[ENTER] Elegir faccion/categoria y skins de este rol", "[ENTER] Choose faction/category & skins for this role")
+                    : L("[ENTER] Abrir skins de este rol y anadir al taxi", "[ENTER] Open skins for this role & add to taxi");
+                footerCol = colGreen;
+            }
+            e.Graphics.DrawText(footerText, new System.Drawing.RectangleF(infoX, cy, cardW + 0.02f, 0.024f), TextAlignment.Left | TextAlignment.VerticalCenter, footerCol, menuCardSmallFont);
+            return true;
+        }
+
+        private void DrawExternalDeliveryHud(GTA.GraphicsEventArgs e) {
+            if (menuOpen || isCinematicActive || !frameCamValid || !cachedExtDeliveryValid) return;
+            if (externalDeliveryDialogueMs <= 0.0 || string.IsNullOrEmpty(externalDeliveryDialogue)) return;
+
+            EnsureGuardHudFont();
+            e.Graphics.Scaling = FontScaling.ScreenUnits;
+            float sx, sy, dist;
+            if (!WorldToScreen(cachedExtDeliveryPos, out sx, out sy, out dist)) return;
+            if (dist > 28.0f) return;
+
+            float boxW = 0.44f;
+            float leftX = sx - (boxW * 0.5f);
+            e.Graphics.DrawText("\"" + externalDeliveryDialogue + "\"", new System.Drawing.RectangleF(leftX, sy - 0.028f, boxW, 0.022f), TextAlignment.Center | TextAlignment.Top, System.Drawing.Color.FromArgb(255, 255, 245, 130), guardDialogueFont);
         }
 
 
