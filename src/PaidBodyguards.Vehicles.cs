@@ -20,19 +20,19 @@ namespace PaidBodyguardsMod {
 
         private void TryMakeDriverHotkey() {
             CleanupGuards();
-            if (!Player.Character.isInVehicle()) { ShowMessage("Debes estar en un vehiculo.", 2500); return; }
+            if (!Player.Character.isInVehicle()) { ShowMessage(L("Debes estar en un vehiculo.", "You must be in a vehicle."), 2500); return; }
             Vehicle veh = Player.Character.CurrentVehicle;
             if (veh == null) return;
-            if (!SelectGuardForVehicleAction(veh, true)) { ShowMessage("No hay guardia en tu vehiculo.", 2500); return; }
+            if (!SelectGuardForVehicleAction(veh, true)) { ShowMessage(L("No hay guardia en tu vehiculo.", "No guard in your vehicle."), 2500); return; }
             TryMakeSelectedGuardDriver();
         }
 
         private void TryTakeWheelHotkey() {
             CleanupGuards();
-            if (!Player.Character.isInVehicle()) { ShowMessage("Debes estar en un vehiculo.", 2500); return; }
+            if (!Player.Character.isInVehicle()) { ShowMessage(L("Debes estar en un vehiculo.", "You must be in a vehicle."), 2500); return; }
             Vehicle veh = Player.Character.CurrentVehicle;
             if (veh == null) return;
-            if (!SelectGuardForVehicleAction(veh, true)) { ShowMessage("No hay guardia en tu vehiculo.", 2500); return; }
+            if (!SelectGuardForVehicleAction(veh, true)) { ShowMessage(L("No hay guardia en tu vehiculo.", "No guard in your vehicle."), 2500); return; }
             TryTakeBackDriverSeat();
         }
 
@@ -40,10 +40,10 @@ namespace PaidBodyguardsMod {
             CleanupGuards();
             GuardEntry g = GetSelectedGuard();
             if (g != null && g.DrivingToWaypoint) { CancelSelectedGuardDriving(true); return; }
-            if (!Player.Character.isInVehicle()) { ShowMessage("Debes estar en un vehiculo con el guardia conductor.", 2500); return; }
+            if (!Player.Character.isInVehicle()) { ShowMessage(L("Debes estar en un vehiculo con el guardia conductor.", "You must be in a vehicle with the guard driver."), 2500); return; }
             Vehicle veh = Player.Character.CurrentVehicle;
             if (veh == null) return;
-            if (!SelectGuardForVehicleAction(veh, true)) { ShowMessage("No hay guardia en tu vehiculo.", 2500); return; }
+            if (!SelectGuardForVehicleAction(veh, true)) { ShowMessage(L("No hay guardia en tu vehiculo.", "No guard in your vehicle."), 2500); return; }
             TryDriveSelectedToWaypoint();
         }
 
@@ -51,11 +51,11 @@ namespace PaidBodyguardsMod {
         private void RegroupGuards(int specificIndex) {
             CleanupGuards();
             if (activeGuards.Count == 0) {
-                ShowMessage("No tienes guardias activos para reagrupar.", 2500);
+                ShowMessage(L("No tienes guardias activos para reagrupar.", "No active guards to regroup."), 2500);
                 return;
             }
             if (IsPlayerInInterior()) {
-                ShowMessage("Sal al exterior para reagrupar guardias.", 3000);
+                ShowMessage(L("Sal al exterior para reagrupar guardias.", "Go outside to regroup guards."), 3000);
                 return;
             }
 
@@ -125,10 +125,10 @@ namespace PaidBodyguardsMod {
             }
 
             if (moved > 0) {
-                ShowMessage("Reagrupados " + moved + " guardia(s) cerca de ti.", 2500);
+                ShowMessage(L("Reagrupados " + moved + " guardia(s) cerca de ti.", "Regrouped " + moved + " guard(s) near you."), 2500);
                 if (firstMoved != null) GuardBanter(firstMoved, PickBanter(BanterFollowLines), "GENERIC_YES");
             } else {
-                ShowMessage("Ningun guardia disponible para reagrupar.", 2500);
+                ShowMessage(L("Ningun guardia disponible para reagrupar.", "No guards available to regroup."), 2500);
             }
         }
 
@@ -1359,9 +1359,9 @@ namespace PaidBodyguardsMod {
             }
 
             if (regrouped == 1) {
-                ShowMessage("1 guardia rezagado se reagrupo contigo.", 2200);
+                ShowMessage(L("1 guardia rezagado se reagrupo contigo.", "1 straggler guard regrouped with you."), 2200);
             } else if (regrouped > 1) {
-                ShowMessage(regrouped + " guardias rezagados se reagruparon contigo.", 2200);
+                ShowMessage(L(regrouped + " guardias rezagados se reagruparon contigo.", regrouped + " straggler guards regrouped with you."), 2200);
             }
         }
 
@@ -1587,7 +1587,7 @@ namespace PaidBodyguardsMod {
                     }
                     if (!movedToRear) {
                         EjectGuardForStoryNpc(g, veh, 10000.0);
-                        ShowMessage(g.Contact.Name + " cede el asiento para tu acompanante.", 2500);
+                        ShowMessage(L(g.Contact.Name + " cede el asiento para tu acompanante.", g.Contact.Name + " yielded a seat for your companion."), 2500);
                     }
                 }
             }
@@ -1609,7 +1609,7 @@ namespace PaidBodyguardsMod {
                     }
                 }
                 if (ejectedAny) {
-                    ShowMessage("Tus guardias ceden paso temporalmente para la mision/encuentro.", 3000);
+                    ShowMessage(L("Tus guardias ceden paso temporalmente para la mision/encuentro.", "Your guards temporarily stepped aside for the mission/hangout."), 3000);
                 }
             }
         }
@@ -1960,7 +1960,7 @@ namespace PaidBodyguardsMod {
                     started = true;
                 } catch {
                     try {
-                        GTA.Native.Function.Call("TASK_CAR_DRIVE_TO_COORD", g.Ped, veh, dest.X, dest.Y, dest.Z, speed, 0, 0, driveStyle, 10.0f, -1);
+                        GTA.Native.Function.Call("TASK_CAR_DRIVE_TO_COORD", g.Ped, veh, dest.X, dest.Y, dest.Z, speed, 0, 0, driveStyle, 10.0f, -1.0f);
                         started = true;
                     } catch {
                         started = false;
@@ -2194,19 +2194,19 @@ namespace PaidBodyguardsMod {
             CleanupGuards();
             GuardEntry g = GetSelectedGuard();
             if (g == null || !Exists(g.Ped) || g.Ped.isDead || g.Downed) {
-                ShowMessage("Selecciona un guardia valido primero (. del numpad).", 2500);
+                ShowMessage(L("Selecciona un guardia valido primero (. del numpad).", "Select a valid guard first (NumPad .)."), 2500);
                 return;
             }
             if (!Player.Character.isInVehicle()) {
-                ShowMessage("Debes estar en el vehiculo para tomar el volante.", 2500);
+                ShowMessage(L("Debes estar en el vehiculo para tomar el volante.", "You must be in the vehicle to take the wheel."), 2500);
                 return;
             }
             Vehicle veh = Player.Character.CurrentVehicle;
-            if (veh == null) { ShowMessage("No hay vehiculo actual.", 2500); return; }
-            try { if (!g.Ped.isInVehicle(veh)) { ShowMessage(g.Contact.Name + " no esta en tu vehiculo.", 2500); return; } } catch { return; }
+            if (veh == null) { ShowMessage(L("No hay vehiculo actual.", "No current vehicle."), 2500); return; }
+            try { if (!g.Ped.isInVehicle(veh)) { ShowMessage(L(g.Contact.Name + " no esta en tu vehiculo.", g.Contact.Name + " is not in your vehicle."), 2500); return; } } catch { return; }
 
             if (!IsPedDriver(g.Ped, veh)) {
-                ShowMessage(g.Contact.Name + " no esta conduciendo.", 2200);
+                ShowMessage(L(g.Contact.Name + " no esta conduciendo.", g.Contact.Name + " is not driving."), 2200);
                 return;
             }
 
@@ -2215,7 +2215,7 @@ namespace PaidBodyguardsMod {
 
                 // Si el jugador ya conduce, nada que hacer.
                 if (IsPedDriver(Player.Character, veh)) {
-                    ShowMessage("Ya estas conduciendo.", 2000);
+                    ShowMessage(L("Ya estas conduciendo.", "You are already driving."), 2000);
                     return;
                 }
 
@@ -2238,7 +2238,7 @@ namespace PaidBodyguardsMod {
                     guardSeat = 0;
                 }
                 if (guardSeat < 0) {
-                    ShowMessage("No hay asiento libre para mover a " + g.Contact.Name + ".", 2500);
+                    ShowMessage(L("No hay asiento libre para mover a " + g.Contact.Name + ".", "No free seat to move " + g.Contact.Name + "."), 2500);
                     return;
                 }
 
@@ -2267,9 +2267,9 @@ namespace PaidBodyguardsMod {
                 try { g.Ped.Task.ClearAll(); } catch { }
                 ApplyTacticToGuard(g, currentTactic);
 
-                ShowMessage(wasDriving ? "Conduccion cancelada. Volviste a conducir." : "Volviste a conducir.", 2500);
+                ShowMessage(wasDriving ? L("Conduccion cancelada. Volviste a conducir.", "Driving canceled. You are driving again.") : L("Volviste a conducir.", "You are driving again."), 2500);
             } catch (Exception ex) {
-                ShowMessage("No se pudo tomar el volante: " + ex.Message, 3000);
+                ShowMessage(L("No se pudo tomar el volante: ", "Could not take the wheel: ") + ex.Message, 3000);
             }
         }
 
@@ -2277,19 +2277,19 @@ namespace PaidBodyguardsMod {
             CleanupGuards();
             GuardEntry g = GetSelectedGuard();
             if (g == null || !Exists(g.Ped) || g.Ped.isDead || g.Downed) {
-                ShowMessage("Selecciona un guardia valido primero (. del numpad).", 2500);
+                ShowMessage(L("Selecciona un guardia valido primero (. del numpad).", "Select a valid guard first (NumPad .)."), 2500);
                 return;
             }
             if (!Player.Character.isInVehicle()) {
-                ShowMessage("Debes estar en un vehiculo para asignar conductor.", 2500);
+                ShowMessage(L("Debes estar en un vehiculo para asignar conductor.", "You must be in a vehicle to assign a driver."), 2500);
                 return;
             }
             Vehicle veh = Player.Character.CurrentVehicle;
-            if (veh == null) { ShowMessage("No hay vehiculo actual.", 2500); return; }
-            try { if (!g.Ped.isInVehicle(veh)) { ShowMessage(g.Contact.Name + " no esta en tu vehiculo.", 2500); return; } } catch { return; }
+            if (veh == null) { ShowMessage(L("No hay vehiculo actual.", "No current vehicle."), 2500); return; }
+            try { if (!g.Ped.isInVehicle(veh)) { ShowMessage(L(g.Contact.Name + " no esta en tu vehiculo.", g.Contact.Name + " is not in your vehicle."), 2500); return; } } catch { return; }
 
             if (IsPedDriver(g.Ped, veh)) {
-                ShowMessage(g.Contact.Name + " ya es el conductor.", 2000);
+                ShowMessage(L(g.Contact.Name + " ya es el conductor.", g.Contact.Name + " is already driving."), 2000);
                 return;
             }
 
@@ -2304,7 +2304,7 @@ namespace PaidBodyguardsMod {
                     if (maxPassengers == 1 && playerSeat != 0) {
                         guardSeat = 0;
                     } else {
-                        ShowMessage("No se pudo detectar el asiento de " + g.Contact.Name + ". Cambialo de asiento primero.", 3000);
+                        ShowMessage(L("No se pudo detectar el asiento de " + g.Contact.Name + ". Cambialo de asiento primero.", "Could not detect " + g.Contact.Name + "'s seat. Switch seats first."), 3000);
                         return;
                     }
                 }
@@ -2327,9 +2327,9 @@ namespace PaidBodyguardsMod {
                 g.IndividualHold = false;
                 try { g.Ped.BlockPermanentEvents = false; } catch { }
                 try { g.Ped.Task.ClearAll(); } catch { }
-                ShowMessage(g.Contact.Name + " ahora es el conductor.", 2500);
+                ShowMessage(L(g.Contact.Name + " ahora es el conductor.", g.Contact.Name + " is now the driver."), 2500);
             } catch (Exception ex) {
-                ShowMessage("No se pudo asignar conductor: " + ex.Message, 3000);
+                ShowMessage(L("No se pudo asignar conductor: ", "Could not assign driver: ") + ex.Message, 3000);
             }
         }
 
@@ -2361,7 +2361,7 @@ namespace PaidBodyguardsMod {
         private void MakeGuardDriverWhilePlayerDrives(Vehicle veh, GuardEntry g, int guardSeat, int playerSeat, int maxPassengers) {
             int targetSeat = FindSeatForDisplacedPed(veh, Player.Character, guardSeat, -1, maxPassengers);
             if (targetSeat < 0) {
-                ShowMessage("No hay asiento libre para mover al jugador.", 2500);
+                ShowMessage(L("No hay asiento libre para mover al jugador.", "No free seat to move the player."), 2500);
                 return;
             }
 
@@ -2382,7 +2382,7 @@ namespace PaidBodyguardsMod {
             if (hasNpcDriver) {
                 int targetSeat = FindSeatForDisplacedPed(veh, driver, guardSeat, playerSeat, maxPassengers);
                 if (targetSeat < 0) {
-                    ShowMessage("No hay asiento libre para sacar al conductor actual.", 2500);
+                    ShowMessage(L("No hay asiento libre para sacar al conductor actual.", "No free seat to move the current driver."), 2500);
                     return;
                 }
 
@@ -2413,29 +2413,29 @@ namespace PaidBodyguardsMod {
         private void TryChangeSeat() {
             CleanupGuards();
             if (!Player.Character.isInVehicle()) {
-                ShowMessage("Debes estar dentro de un vehiculo para cambiar de asiento.", 2500);
+                ShowMessage(L("Debes estar dentro de un vehiculo para cambiar de asiento.", "You must be inside a vehicle to switch seats."), 2500);
                 return;
             }
             Vehicle veh = Player.Character.CurrentVehicle;
             if (veh == null) {
-                ShowMessage("No hay vehiculo actual.", 2500);
+                ShowMessage(L("No hay vehiculo actual.", "No current vehicle."), 2500);
                 return;
             }
 
             GuardEntry chosen = GetSelectedGuardInVehicle(veh, false);
             if (chosen == null) {
-                ShowMessage("No hay guardia en tu coche que pueda cambiar de asiento.", 2500);
+                ShowMessage(L("No hay guardia en tu coche que pueda cambiar de asiento.", "No guard in your car can switch seats."), 2500);
                 return;
             }
 
             if (WarpGuardToNextPassengerSeat(chosen, veh)) {
-                ShowMessage(chosen.Contact.Name + " cambio de asiento.", 1800);
+                ShowMessage(L(chosen.Contact.Name + " cambio de asiento.", chosen.Contact.Name + " switched seats."), 1800);
             } else {
                 int maxPassengers = GetMaxPassengerSeats(veh);
                 if (maxPassengers <= 1) {
-                    ShowMessage("Este vehiculo no tiene otro asiento de pasajero para " + chosen.Contact.Name + ".", 2600);
+                    ShowMessage(L("Este vehiculo no tiene otro asiento de pasajero para " + chosen.Contact.Name + ".", "This vehicle has no other passenger seat for " + chosen.Contact.Name + "."), 2600);
                 } else {
-                    ShowMessage("No hay otro asiento de pasajero libre para " + chosen.Contact.Name + ".", 2600);
+                    ShowMessage(L("No hay otro asiento de pasajero libre para " + chosen.Contact.Name + ".", "No other free passenger seat for " + chosen.Contact.Name + "."), 2600);
                 }
             }
         }

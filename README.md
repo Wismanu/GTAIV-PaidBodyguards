@@ -1,52 +1,52 @@
-# PaidBodyguards v2.6.0 (GTA IV Complete Edition)
+# PaidBodyguards v2.6.1 (GTA IV Complete Edition)
 
 Mod avanzado e inmersivo de guardaespaldas de pago, reclutadores, encargos infinitos y garaje personal para **Grand Theft Auto IV Complete Edition (`1.2.0.59`)** usando **ScriptHookDotNet**.  
-Soporte **multi-idioma automático (Español / Inglés)** según el idioma de tu juego (`GET_CURRENT_LANGUAGE`), configurable en `PaidBodyguards.ini`.
+Soporte **multi-idioma automático 100% bilingüe (Español / Inglés)** según el idioma de tu juego (`GET_CURRENT_LANGUAGE`), configurable en `PaidBodyguards.ini`.
 
 ---
 
-## Novedades de v2.6.0
+## Novedades de v2.6.1
 
-### Showroom 3D en Vivo de Vehículos y Compañeros (0 KB extra)
-- **Concesionario 3D en tiempo real (`E > Vehiculos`)**: al recorrer el catálogo verás el coche o moto real de GTA IV girando en 3D con pintura en vivo (`Izq / Der`), ficha técnica coloreada con estadísticas reales de `handling.dat` (`Vel. max`, `Traccion`, `Peso`, `Marchas` y barras coloreadas de `Aceleracion`, `Manejo` y `Frenos`) y **selector de variantes/extras de carrocería** (`Tab / Espacio / NumPad5`, ej. supercargador del Imponte Dukes, alerones, techos o alforjas) con guardado permanente en tu partida.
-- **Reclutamiento 3D por facciones y variantes (`E > Contratar personal`)**: previsualiza al compañero en 3D con su arma principal y casco girando bajo su ficha coloreada de combate (`Salud`, `Chaleco`, `Precision`, sueldo y kits).
-- **Sub-clasificación de skins por facción/categoría (+90 skins reales de `peds.ide`)**: `Pandillero` ahora agrupa **10 facciones completas (44 skins reales)** — *Albaneses, Mafia Rusa, Jamaicanos, Moteros Lost / AoD, Irlandeses, Latinos (Spanish Lords), Hustlers, Triada, Mafia Italiana y Coreanos* — junto con categorías en `Civil`, `Francotirador` y `Elite`.
-- **Variantes de ropa, rostro y accesorios (`Tab / Espacio / NumPad5`) con persistencia**: alterna hasta 8 estilos reales por skin en vivo; la apariencia exacta elegida (`AppearanceData`) se conserva al llegar en taxi, al entregar tu vehículo y al recargar tu partida.
-- **Punto de Showroom 3D personalizable por isla**: elige el lugar y ángulo exacto desde `F10 > Ajustes del mod > Fijar showroom 3D aqui (<Isla>)` (se guarda en `[ShowroomVehiculos]` de `PaidBodyguards.ini`).
-- **Streaming 100% asíncrono sin congelaciones**: carga de modelos por `REQUEST_MODEL` / `HAS_MODEL_LOADED` con liberación inmediata (`MARK_MODEL_AS_NO_LONGER_NEEDED`), pausa de escaneos pesados mientras el menú está abierto y eliminación de reconstrucciones redundantes.
+### Entrega de Vehículo Personal a Elección + Diálogos Propios para Motos
+- **Selector de entrega (`F10 > Vehiculos > Mis vehiculos personales`)**: al pedir tu coche o tu moto, ahora eliges si quieres que te lo traiga el **Mecánico externo (NPC)** gratis (entrega y se marcha sin ocupar hueco) o **1 a varios compañeros de tu agenda** (selección múltiple hasta el límite de plazas del vehículo y huecos libres del equipo: máx. 2 en moto/coupé, máx. 3 en 4 puertas; prioriza a tu Mecánico al volante y todos se unen al llegar).
+- **Frases bilingües separadas para Motos vs. Coches (ES / EN)**: el Mecánico NPC y tus compañeros usan comentarios específicos al entregar o reparar motos (cadena, frenos, neumáticos, motor) y ya no mencionan guantera ni abrir el capó en motos.
 
-### Garaje Personal Doble (1 Coche + 1 Moto) y Entrega por Mecánico NPC
-- **Dos slots personales independientes (`[VehiculoPersonal]` y `[MotoPersonal]`)**: ahora puedes poseer **1 coche y 1 moto personal a la vez** sin que uno reemplace al otro; cada uno conserva su propio icono en el mapa, pintura, extras, estado de motor y últimas coordenadas de aparcado tras recargar partida (con migración automática de partidas anteriores).
-- **Entrega de compras nuevas por Mecánico NPC con frase flotante**: al comprar un vehículo nuevo, siempre lo entrega el **Mecánico NPC del concesionario**, suelta una frase flotante con voz ambiental al bajar y se marcha a pie. Al pedir entregas posteriores desde `F10 > Vehiculos > Mis vehiculos personales`, sigue trayéndolo un compañero libre (que se une al equipo) o el Mecánico externo si el equipo está lleno.
+### Garaje Doble, Blips y Zonas Calibradas en las 4 Islas
+- **Restauración de coche y moto aparcados juntos**: corregida la reaparición al recargar partida cuando aparcas tu moto al lado de tu coche o en plazas de piso franco (radio compacto, detección de hueco adyacente y espera fuera de interiores).
+- **Iconos diferenciados en el mapa**: corregido el color de los blips personales — **Coche personal en celeste (`Cyan`)** y **Moto personal en naranja (`Orange`)** — para distinguirlos al instante entre sí y del Pay 'n' Spray.
+- **Reclutadores más limpios**: eliminada la etiqueta `[RECLUTADOR]` sobre la cabeza para mostrar solo el nombre limpio (`Hector 'El Jefe'`, etc.).
+- **Localizaciones completas de las 4 islas en `PaidBodyguards.ini`**: Broker, Bohan, Algonquin y Alderney con sus 4 Reclutadores, 4 Showrooms 3D, 34 zonas de combate, 28 zonas de entrega y 4 puntos de entrega de vehículos robados.
 
-### Rediseño Unificado de Todo el Menú `F10`
-- **Estilo visual unificado en todas las vistas**: encabezados dorados, barra de ayuda celeste, contorno negro (`FontEffect.Edge`, cero parpadeo), resaltado dorado de selección, interruptores `ON/OFF` y tácticas coloreadas, y panel derecho estructurado `Clave: Valor` con colores semánticos y pie de acción consistente.
+### Menú de Ajustes Reorganizado + Auditoría de Nativas y Refactor
+- **`F10 > Ajustes del mod` categorizado con confirmación doble**: agrupado en **`HUD y Dialogos`**, **`Combate y Escolta IA`** y **`Editor del mapa`**, exigiendo doble `Enter` para mover Reclutadores, fijar el Showroom 3D o sobrescribir zonas de encargos.
+- **Corrección de crash en `Formacion equipo`**: eliminada la llamada nativa `SET_GROUP_FORMATION` (que lanzaba `AccessViolationException` en GTA IV `1.2.0.59`) y sustituida por presets seguros de espaciado (`Auto / Cerrada 1.5m / Normal / Abierta 5.0m`).
+- **Auditoría completa de nativas y ciclo de vida**: verificadas las 92 nativas GTA IV, corregido el parámetro `float` (`-1.0f`) en `TASK_CAR_DRIVE_TO_COORD`, añadido `Dispose(bool)` para limpieza sin fugas al recargar scripts (`reloadscripts`), refactor de métodos extensos y traducción al inglés de los 150 avisos `ShowMessage` restantes.
 
 ---
 
 ## Características principales
 
-### Garaje Personal (Coche + Moto) y Rol Mecánico
-- **52 vehículos distribuidos por isla (13 por isla)** en los Reclutadores (`E > Vehiculos`) con precios progresivos realistas, vista previa 3D, **12 colores**, **variantes/extras persistentes**, intercambio (*trade-in* 55% por slot) y restauración automática anti-duplicados junto a pisos francos.
-- **Reparaciones inmersivas frente al capó**: pulsa **`K`** (o `F10 > Vehiculos`) para que tu compañero **Mecánico** abra el capó, se coloque centrado delante del motor y repare durante `5.5 s` con la animación oficial de GTA IV, ganando XP/Lealtad; o llama al **Mecánico externo** en furgoneta. Si un vehículo personal se destruye, puedes recuperarlo por un 12% de su valor base.
+### Showroom 3D, Garaje Personal (Coche + Moto) y Rol Mecánico
+- **Concesionario 3D en tiempo real (`E > Vehiculos`)**: 52 vehículos distribuidos por isla (13 por isla) con ficha técnica real desde `handling.dat`, **12 colores**, **variantes/extras de carrocería** (`Tab / Espacio / NumPad5`) persistentes y **2 slots independientes** (`[VehiculoPersonal]` y `[MotoPersonal]`).
+- **Reparaciones inmersivas**: pulsa **`K`** (o `F10 > Vehiculos`) para que tu compañero **Mecánico** repare tu vehículo con animación frente al motor ganando XP/Lealtad, o llama al **Mecánico externo** en furgoneta.
 
-### Reclutadores por isla y progresión inmersiva
-- **4 Reclutadores en callejones** (1 por isla: **Broker**, **Bohan**, **Algonquin** y **Alderney**) con escoltas patrullando libremente (`3–12 m`), diálogos y tienda completa (`E`).
-- **12 roles con progresión por isla**, sub-categorías por facción, **+90 skins verificadas** de `peds.ide` con variantes de ropa/rostro guardadas y precios/cargadores de munición 1:1 con las tiendas de armas de GTA IV (`WeaponInfo.xml`).
-- **Editor in-game de Reclutadores, Showroom 3D y Zonas de Encargos (`F10 > Ajustes del mod`)** + **Auto-actualizador desde GitHub (`F10 > Actualizaciones`)** que conserva intactos tu agenda y vehículos personales.
+### Reclutadores por isla y Reclutamiento 3D
+- **4 Reclutadores en callejones** (Broker, Bohan, Algonquin y Alderney) con escoltas patrullando (`3–12 m`), diálogos y tienda completa (`E`).
+- **12 roles**, sub-clasificación por facción (**+90 skins reales de `peds.ide`**, 10 facciones completas para Pandillero) y **variantes de ropa/rostro/accesorios** (`Tab / Espacio / NumPad5`) persistentes en tu partida.
+- **Editor in-game del mapa (`F10 > Ajustes del mod > Editor del mapa`)** + **Auto-actualizador desde GitHub (`F10 > Actualizaciones`)** que conserva intactos tu agenda y vehículos personales.
 
 ### Encargos y contratos infinitos (6 tipos)
-Aceptables desde cualquier Reclutador (**`E > Encargos y contratos`**), escalados por isla con progresión de armas enemigas, racha (hasta `+40%`) y bonos tácticos:
-1. **Entrega de contrabando**: intercambio animado con el comprador, escoltas reactivos, emboscadas o redadas policiales.
-2. **Limpieza de zona rival**: bandos en callejones/patios que patrullan su zona, líder que intenta huir y botín físico (`E`).
-3. **Escolta VIP**: traslada a un VIP pasivo que se une temporalmente al grupo y busca cobertura mientras coches rivales te persiguen.
-4. **Defender cargamento**: protege una mercancía durante 90 segundos contra 3 oleadas.
-5. **Robo de vehículo**: entrega un coche objetivo al receptor del Reclutador (pago proporcional al estado del vehículo).
-6. **Intercepción de convoy**: embosca convoyes de 3–4 vehículos de 4 puertas en cadena; al descubrirte el transporte huye mientras la escolta ataca y llegan refuerzos.
+Aceptables desde cualquier Reclutador (**`E > Encargos y contratos`**), escalados por isla con racha (hasta `+40%`) y bonos tácticos:
+1. **Entrega de contrabando**
+2. **Limpieza de zona rival**
+3. **Escolta VIP**
+4. **Defender cargamento**
+5. **Robo de vehículo**
+6. **Intercepción de convoy**
 
 ### Sistema completo de escuadrón y persistencia
-- **Agendas, Memorial de Caídos y Garaje doble aislados por ranura de guardado (`SGTA4xx`)** en `scripts\PaidBodyguards_Slots\SGTA4xx.ini`.
-- **Niveles y XP (1–10)**, **Moral y Lealtad (0–100%)**, **HUD configurable (Sobre compañero / Abajo derecha)**, **cobertura táctica y agachado**, **+150 diálogos contextuales**, **recolección automática de armas sin bucles**, **escolta en vehículo robado** y **estabilización con CPR (`J`)**.
+- **Agendas, Memorial de Caídos y Garaje doble aislados por ranura (`SGTA4xx`)** en `scripts\PaidBodyguards_Slots\SGTA4xx.ini`.
+- **Niveles y XP (1–10)**, **Moral y Lealtad (0–100%)**, **HUD configurable (Sobre compañero / Abajo derecha)**, **cobertura táctica**, **+150 diálogos contextuales**, **recolección de armas sin bucles**, **escolta en vehículo robado** y **estabilización con CPR (`J`)**.
 
 ---
 
@@ -54,9 +54,9 @@ Aceptables desde cualquier Reclutador (**`E > Encargos y contratos`**), escalado
 
 1. Instala **ScriptHookDotNet** en tu carpeta principal de GTA IV (`GTAIV\`).
 2. Copia **`PaidBodyguards.net.dll`** y **`PaidBodyguards.ini`** dentro de `GTAIV\scripts\`.
-   - *Nota: no copies archivos `.cs` sueltos dentro de `GTAIV\scripts\` junto a `PaidBodyguards.net.dll` o ScriptHookDotNet los compilaría en paralelo.*
-3. Si ya tenías `v2.4.0` o `v2.5.0`, puedes actualizar directamente desde **`F10 > Actualizaciones`** (conservando tu agenda, coche y moto personales intactos).
-4. *(Opcional — Compilar desde el código fuente)*: copia la carpeta `src\` y `build.ps1` en `GTAIV\scripts\` y ejecuta `.\build.ps1` en PowerShell para generar `PaidBodyguards.net.dll`.
+   - *Nota: no copies archivos `.cs` sueltos dentro de `GTAIV\scripts\` junto a `PaidBodyguards.net.dll`.*
+3. Si ya tenías `v2.4.0`–`v2.6.0`, puedes actualizar directamente desde **`F10 > Actualizaciones`** (conservando tu agenda, coche y moto personales intactos).
+4. *(Opcional — Compilar desde el código fuente)*: copia la carpeta `src\` y `build.ps1` en `GTAIV\scripts\` y ejecuta `.\build.ps1` en PowerShell.
 
 ---
 
@@ -68,7 +68,7 @@ Aceptables desde cualquier Reclutador (**`E > Encargos y contratos`**), escalado
 | `E` | Hablar con Reclutador / Entregar paquete o coche / Recoger botín |
 | `Izq / Der` (`NumPad4/6`) | Cambiar pintura (Concesionario) o skin (Reclutamiento 3D) en vivo |
 | `Tab / Espacio / NumPad5` | Cambiar variante/extras de coche o ropa/rostro de compañero en vivo |
-| `K` | Pedir reparación al compañero Mecánico (capó + animación de motor) |
+| `K` | Pedir reparación al compañero Mecánico |
 | `NumPad1` | Llamar contacto de la Agenda (pulsarlo varias veces en 3 s suma hasta 3 en el mismo taxi) |
 | `.` (Decimal) | Seleccionar siguiente compañero (en coche muestra etiquetas sobre sus cabezas 3.5 s) |
 | `NumPad3` / `/` | Cambiar táctica global / táctica individual (Seguir / Defender / Agresivo / Pasivo) |

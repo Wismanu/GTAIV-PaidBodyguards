@@ -518,13 +518,55 @@ namespace PaidBodyguardsMod {
                     curBlip.Icon = BlipIcon.Building_Garage;
                     curBlip.Display = BlipDisplay.ArrowAndMap;
                     curBlip.ShowOnlyWhenNear = false;
-                    curBlip.Friendly = true;
+                    // No usar curBlip.Friendly = true porque en GTA IV sobrescribe Blip.Color con el verde-azulado fijo de aliado.
+                    curBlip.Color = (slot == PersonalSlotBike) ? BlipColor.Orange : BlipColor.Cyan;
                     PersonalVehicleData pv = GetPersonalSlot(slot);
                     string fallbackName = (slot == PersonalSlotBike) ? L("Mi Moto", "My Bike") : L("Mi Coche", "My Car");
-                    string label = string.IsNullOrEmpty(pv.DisplayName) ? fallbackName : pv.DisplayName;
+                    string baseName = string.IsNullOrEmpty(pv.DisplayName) ? fallbackName : pv.DisplayName;
+                    string label = (slot == PersonalSlotBike) ? (L("Moto: ", "Bike: ") + baseName) : baseName;
                     SafeSetBlipName(curBlip, label);
                 }
             } catch { }
+        }
+
+        private int GetActiveVehicleDeliveryCrewCount() {
+            if (activeVehicleDelivery == null || activeVehicleDelivery.IsExternalMechanic) return 0;
+            int count = (activeVehicleDelivery.DriverContact != null) ? 1 : 0;
+            if (activeVehicleDelivery.PassengerContacts != null) {
+                count += activeVehicleDelivery.PassengerContacts.Count;
+            }
+            return count;
+        }
+
+        private bool IsContactInActiveVehicleDelivery(GuardContact c) {
+            if (c == null || activeVehicleDelivery == null || activeVehicleDelivery.IsExternalMechanic) return false;
+            if (activeVehicleDelivery.DriverContact == c) return true;
+            if (activeVehicleDelivery.PassengerContacts != null && activeVehicleDelivery.PassengerContacts.Contains(c)) return true;
+            return false;
+        }
+
+        private int GetPersonalVehicleSeatCapacity(PersonalVehicleData pv) {
+            if (pv == null) return 2;
+            if (pv.IsBike) return 2;
+            if (!string.IsNullOrEmpty(pv.ModelName)) {
+                foreach (KeyValuePair<string, List<VehicleCatalogItem>> kv in fixerVehicleCatalog) {
+                    List<VehicleCatalogItem> list = kv.Value;
+                    if (list == null) continue;
+                    for (int i = 0; i < list.Count; i++) {
+                        VehicleCatalogItem it = list[i];
+                        if (it != null && string.Equals(it.ModelName, pv.ModelName, StringComparison.OrdinalIgnoreCase)) {
+                            string cat = it.Category ?? "";
+                            if (cat.IndexOf("4 plazas", StringComparison.OrdinalIgnoreCase) >= 0 || cat.IndexOf("4-seat", StringComparison.OrdinalIgnoreCase) >= 0) {
+                                return 4;
+                            }
+                            if (cat.IndexOf("2 plazas", StringComparison.OrdinalIgnoreCase) >= 0 || cat.IndexOf("2-seat", StringComparison.OrdinalIgnoreCase) >= 0) {
+                                return 2;
+                            }
+                        }
+                    }
+                }
+            }
+            return 2;
         }
 
         private void CleanupPersonalVehicleTransientEntities() {
@@ -533,6 +575,12 @@ namespace PaidBodyguardsMod {
                 SafeDeleteBlip(activeVehicleDelivery.Blip);
                 if (activeVehicleDelivery.IsExternalMechanic) SafeDeletePed(activeVehicleDelivery.Driver);
                 else if (Exists(activeVehicleDelivery.Driver) && !IsGuardActive(activeVehicleDelivery.Driver)) SafeDeletePed(activeVehicleDelivery.Driver);
+                if (activeVehicleDelivery.Passengers != null) {
+                    for (int i = 0; i < activeVehicleDelivery.Passengers.Count; i++) {
+                        Ped pp = activeVehicleDelivery.Passengers[i];
+                        if (Exists(pp) && !IsGuardActive(pp)) SafeDeletePed(pp);
+                    }
+                }
                 try { if (Exists(activeVehicleDelivery.Vehicle)) activeVehicleDelivery.Vehicle.Delete(); } catch { }
                 activeVehicleDelivery = null;
             }
@@ -1088,24 +1136,137 @@ namespace PaidBodyguardsMod {
             string tradeNote = (tradeIn > 0) ? (L(" (intercambio -$", " (trade-in -$") + tradeIn + ")") : "";
             ShowMessage(L("Comprado: ", "Purchased: ") + item.DisplayName + " (-$" + netCost + ")" + tradeNote, 3600);
 
-            RequestPersonalVehicleDelivery(slot, true);
+            RequestPersonalVehicleDelivery(slot, true, null);
         }
 
-        private GuardContact FindBestDeliveryContact() {
-            GuardContact fallback = null;
-            for (int i = 0; i < roster.Count; i++) {
-                GuardContact c = roster[i];
-                if (c == null || IsContactActive(c) || IsIncapacitated(c) || pendingCallContacts.Contains(c) || recruiterCallingContacts.Contains(c)) continue;
-                if (CanDoMechanic(c)) return c;
-                if (fallback == null) fallback = c;
+        private bool PreparePersonalVehicleSlotForDelivery(int slot, bool fromPurchase, PersonalVehicleData pv, Vector3 playerPos) {
+            if (fromPurchase) return true;
+
+            // Antes de spawnear una entrega nueva, verificar si el vehiculo guardado por GTA IV ya esta aparcado cerca (evita duplicados en pisos francos).
+            if (!Exists(activePersonalVehicles[slot])) {
+                TryAdoptSavedPersonalVehicle(slot, playerPos, 85.0f);
             }
-            return fallback;
+
+            if (Exists(activePersonalVehicles[slot])) {
+                float d = 999f;
+                try { d = activePersonalVehicles[slot].Position.DistanceTo(playerPos); } catch { }
+                if (d <= 65.0f && activePersonalVehicles[slot].isAlive && activePersonalVehicles[slot].isDriveable) {
+                    EnsurePersonalVehicleBlip(slot, activePersonalVehicles[slot]);
+                    ShowMessage(L("Tu " + pv.DisplayName + " ya esta cerca (" + (int)d + "m). Marcado en el mapa.", "Your " + pv.DisplayName + " is already nearby (" + (int)d + "m). Marked on map."), 3000);
+                    return false;
+                }
+                // Si estaba abandonado lejos y Niko no va dentro, limpiar instancia previa de este slot antes de traerlo.
+                try {
+                    if (!Player.Character.isInVehicle(activePersonalVehicles[slot])) {
+                        SafeDeleteBlip(personalVehicleBlips[slot]);
+                        personalVehicleBlips[slot] = null;
+                        SafeDeleteVehicle(activePersonalVehicles[slot]);
+                        activePersonalVehicles[slot] = null;
+                    }
+                } catch { }
+            } else if (pv.HasLastParkedPos) {
+                // Si el jugador pide su vehiculo desde lejos tras recargar partida, limpiar la posicion aparcada anterior
+                // y programar limpieza de cualquier copia vieja en la plaza del piso franco para evitar duplicados.
+                pv.PendingDuplicateCleanup = true;
+                pv.CleanupModelName = pv.ModelName;
+                pv.CleanupColor1Index = pv.Color1Index;
+                pv.CleanupPosX = pv.LastParkedX;
+                pv.CleanupPosY = pv.LastParkedY;
+                pv.CleanupPosZ = pv.LastParkedZ;
+                pv.HasLastParkedPos = false;
+            }
+            return true;
         }
 
-        private void RequestPersonalVehicleDelivery(int slot, bool fromPurchase) {
+        private bool SpawnPersonalVehicleDeliveryCrew(
+            Vehicle veh,
+            Vector3 spawnPos,
+            bool isBike,
+            bool fromPurchase,
+            List<GuardContact> explicitCrew,
+            out Ped driver,
+            out GuardContact chosenContact,
+            out List<Ped> spawnedPassengers,
+            out List<GuardContact> passengerContacts,
+            out bool isExternal) {
+            driver = null;
+            chosenContact = null;
+            spawnedPassengers = new List<Ped>();
+            passengerContacts = new List<GuardContact>();
+
+            List<GuardContact> validCrew = new List<GuardContact>();
+            if (!fromPurchase && explicitCrew != null && explicitCrew.Count > 0) {
+                int freeSlots = GetRemainingGuardSlots();
+                for (int i = 0; i < explicitCrew.Count && validCrew.Count < freeSlots; i++) {
+                    GuardContact c = explicitCrew[i];
+                    if (c == null || IsContactActive(c) || IsIncapacitated(c) || pendingCallContacts.Contains(c) || recruiterCallingContacts.Contains(c)) continue;
+                    if (!validCrew.Contains(c)) validCrew.Add(c);
+                }
+            }
+
+            List<GuardContact> extraContacts = new List<GuardContact>();
+            if (validCrew.Count > 0) {
+                int driverIdx = 0;
+                for (int i = 0; i < validCrew.Count; i++) {
+                    if (CanDoMechanic(validCrew[i])) { driverIdx = i; break; }
+                }
+                chosenContact = validCrew[driverIdx];
+                for (int i = 0; i < validCrew.Count; i++) {
+                    if (i != driverIdx) extraContacts.Add(validCrew[i]);
+                }
+            }
+
+            isExternal = (chosenContact == null);
+            if (!isExternal) {
+                driver = SpawnPedWithFallback(new Model(chosenContact.ModelHash), spawnPos.Around(2.0f));
+                if (Exists(driver) && !string.IsNullOrEmpty(chosenContact.AppearanceData)) {
+                    ApplyPedAppearanceString(driver, chosenContact.AppearanceData);
+                }
+            } else {
+                Model mechModel = new Model("M_Y_Mechanic_02");
+                if (!mechModel.isValid) mechModel = new Model("M_M_Factory_01");
+                driver = SpawnPedWithFallback(mechModel, spawnPos.Around(2.0f));
+            }
+
+            if (!Exists(driver)) return false;
+
+            driver.isRequiredForMission = true;
+            driver.BlockPermanentEvents = true;
+            driver.RelationshipGroup = RelationshipGroup.Player;
+            driver.WarpIntoVehicle(veh, VehicleSeat.Driver);
+
+            if (!isExternal && extraContacts.Count > 0) {
+                int maxPassSeats = 1;
+                try { maxPassSeats = Math.Max(0, veh.PassengerSeats); } catch { maxPassSeats = isBike ? 1 : 3; }
+                VehicleSeat[] seats = new VehicleSeat[] {
+                    VehicleSeat.RightFront,
+                    VehicleSeat.LeftRear,
+                    VehicleSeat.RightRear
+                };
+                int seatCap = Math.Min(maxPassSeats, seats.Length);
+                for (int i = 0; i < extraContacts.Count && spawnedPassengers.Count < seatCap; i++) {
+                    GuardContact pc = extraContacts[i];
+                    Ped pp = SpawnPedWithFallback(new Model(pc.ModelHash), spawnPos.Around(2.5f));
+                    if (!Exists(pp)) continue;
+                    if (!string.IsNullOrEmpty(pc.AppearanceData)) {
+                        ApplyPedAppearanceString(pp, pc.AppearanceData);
+                    }
+                    pp.isRequiredForMission = true;
+                    pp.BlockPermanentEvents = true;
+                    pp.RelationshipGroup = RelationshipGroup.Player;
+                    try { pp.WarpIntoVehicle(veh, seats[spawnedPassengers.Count]); } catch { }
+                    spawnedPassengers.Add(pp);
+                    passengerContacts.Add(pc);
+                }
+            }
+            return true;
+        }
+
+        private void RequestPersonalVehicleDelivery(int slot, bool fromPurchase, List<GuardContact> explicitCrew) {
             PersonalVehicleData pv = GetPersonalSlot(slot);
+            bool isBike = (slot == PersonalSlotBike) || (pv != null && pv.IsBike);
             if (pv == null || !pv.HasVehicle) {
-                string typeText = (slot == PersonalSlotBike) ? L("moto personal", "personal bike") : L("coche personal", "personal car");
+                string typeText = isBike ? L("moto personal", "personal bike") : L("coche personal", "personal car");
                 ShowMessage(L("No tienes " + typeText + ". Compra uno en cualquier Reclutador.", "You don't own a " + typeText + ". Buy one from any Recruiter."), 3200);
                 return;
             }
@@ -1122,49 +1283,11 @@ namespace PaidBodyguardsMod {
             Vector3 playerPos = Vector3.Zero;
             try { playerPos = Player.Character.Position; } catch { return; }
 
-            // Antes de spawnear una entrega nueva, verificar si el vehiculo guardado por GTA IV ya esta aparcado cerca (evita duplicados en pisos francos).
-            if (!fromPurchase && !Exists(activePersonalVehicles[slot])) {
-                TryAdoptSavedPersonalVehicle(slot, playerPos, 85.0f);
-            }
-
-            if (!fromPurchase && Exists(activePersonalVehicles[slot])) {
-                float d = 999f;
-                try { d = activePersonalVehicles[slot].Position.DistanceTo(playerPos); } catch { }
-                if (d <= 65.0f && activePersonalVehicles[slot].isAlive && activePersonalVehicles[slot].isDriveable) {
-                    EnsurePersonalVehicleBlip(slot, activePersonalVehicles[slot]);
-                    ShowMessage(L("Tu " + pv.DisplayName + " ya esta cerca (" + (int)d + "m). Marcado en el mapa.", "Your " + pv.DisplayName + " is already nearby (" + (int)d + "m). Marked on map."), 3000);
-                    return;
-                }
-                // Si estaba abandonado lejos y Niko no va dentro, limpiar instancia previa de este slot antes de traerlo.
-                try {
-                    if (!Player.Character.isInVehicle(activePersonalVehicles[slot])) {
-                        SafeDeleteBlip(personalVehicleBlips[slot]);
-                        personalVehicleBlips[slot] = null;
-                        activePersonalVehicles[slot].isRequiredForMission = false;
-                        activePersonalVehicles[slot].Delete();
-                        activePersonalVehicles[slot] = null;
-                    }
-                } catch { }
-            } else if (!fromPurchase && pv.HasLastParkedPos) {
-                // Si el jugador pide su vehiculo desde lejos tras recargar partida, limpiar la posicion aparcada anterior
-                // y programar limpieza de cualquier copia vieja en la plaza del piso franco para evitar duplicados.
-                pv.PendingDuplicateCleanup = true;
-                pv.CleanupModelName = pv.ModelName;
-                pv.CleanupColor1Index = pv.Color1Index;
-                pv.CleanupPosX = pv.LastParkedX;
-                pv.CleanupPosY = pv.LastParkedY;
-                pv.CleanupPosZ = pv.LastParkedZ;
-                pv.HasLastParkedPos = false;
-            }
+            if (!PreparePersonalVehicleSlotForDelivery(slot, fromPurchase, pv, playerPos)) return;
 
             Vector3 spawnPos;
             float spawnHeading;
-            if (!TryFindOpenRoadNodeFacingTarget(playerPos, 35.0f, 95.0f, true, playerPos, out spawnPos, out spawnHeading)) {
-                spawnPos = World.GetNextPositionOnStreet(playerPos.Around(40.0f));
-                spawnHeading = ComputeHeadingFromDelta(playerPos.X - spawnPos.X, playerPos.Y - spawnPos.Y);
-                if (spawnHeading < 0.0f) spawnHeading += 360.0f;
-            }
-            if (spawnPos == Vector3.Zero) {
+            if (!FindStreetSpawnFacingPoint(playerPos, 35.0f, 95.0f, 40.0f, out spawnPos, out spawnHeading)) {
                 ShowMessage(L("No se encontro una calle despejada cercana para entregar tu vehiculo.", "No clear street found nearby to deliver your vehicle."), 3000);
                 return;
             }
@@ -1177,6 +1300,7 @@ namespace PaidBodyguardsMod {
 
             Vehicle veh = null;
             Ped driver = null;
+            List<Ped> spawnedPassengers = new List<Ped>();
             try {
                 veh = World.CreateVehicle(vehModel, spawnPos);
                 if (!Exists(veh)) {
@@ -1194,32 +1318,13 @@ namespace PaidBodyguardsMod {
                     veh.Health = ClampInt(pv.BodyHealth, 350, 1000);
                 } catch { }
 
-                // En compra nueva (fromPurchase), SIEMPRE lo entrega el Mecanico NPC del concesionario y se va.
-                // En entregas pedidas desde F10 (!fromPurchase), si hay hueco y contacto libre lo trae un companero y se une.
-                GuardContact chosenContact = (!fromPurchase && GetRemainingGuardSlots() > 0) ? FindBestDeliveryContact() : null;
-                bool isExternal = (chosenContact == null);
-
-                if (!isExternal) {
-                    Model pm = new Model(chosenContact.ModelHash);
-                    driver = SpawnPedWithFallback(pm, spawnPos.Around(2.0f));
-                    if (Exists(driver) && !string.IsNullOrEmpty(chosenContact.AppearanceData)) {
-                        ApplyPedAppearanceString(driver, chosenContact.AppearanceData);
-                    }
-                } else {
-                    Model mechModel = new Model("M_Y_Mechanic_02");
-                    if (!mechModel.isValid) mechModel = new Model("M_M_Factory_01");
-                    driver = SpawnPedWithFallback(mechModel, spawnPos.Around(2.0f));
-                }
-
-                if (!Exists(driver)) {
-                    try { veh.Delete(); } catch { }
+                GuardContact chosenContact;
+                List<GuardContact> passengerContacts;
+                bool isExternal;
+                if (!SpawnPersonalVehicleDeliveryCrew(veh, spawnPos, isBike, fromPurchase, explicitCrew, out driver, out chosenContact, out spawnedPassengers, out passengerContacts, out isExternal)) {
+                    SafeDeleteVehicle(veh);
                     return;
                 }
-
-                driver.isRequiredForMission = true;
-                driver.BlockPermanentEvents = true;
-                driver.RelationshipGroup = RelationshipGroup.Player;
-                driver.WarpIntoVehicle(veh, VehicleSeat.Driver);
 
                 Vector3 dropPos;
                 float dropHeading;
@@ -1242,6 +1347,8 @@ namespace PaidBodyguardsMod {
                 del.Vehicle = veh;
                 del.Driver = driver;
                 del.DriverContact = chosenContact;
+                del.Passengers = spawnedPassengers;
+                del.PassengerContacts = passengerContacts;
                 del.IsExternalMechanic = isExternal;
                 del.TargetPos = dropPos;
                 del.LastPos = spawnPos;
@@ -1251,23 +1358,33 @@ namespace PaidBodyguardsMod {
                     del.Blip = veh.AttachBlip();
                     if (del.Blip != null && del.Blip.Exists()) {
                         del.Blip.Icon = BlipIcon.Building_Garage;
-                        del.Blip.Friendly = true;
-                        SafeSetBlipName(del.Blip, pv.DisplayName);
+                        del.Blip.Color = (slot == PersonalSlotBike) ? BlipColor.Orange : BlipColor.Cyan;
+                        string delLabel = (slot == PersonalSlotBike) ? (L("Moto: ", "Bike: ") + pv.DisplayName) : pv.DisplayName;
+                        SafeSetBlipName(del.Blip, delLabel);
                     }
                 } catch { }
 
                 activeVehicleDelivery = del;
 
                 if (!isExternal) {
-                    ShowMessage(chosenContact.Name + " (" + chosenContact.RoleName + ")" + L(" te trae tu " + pv.DisplayName + " y se unira al equipo...", " is bringing your " + pv.DisplayName + " and joining your squad..."), 4000);
+                    List<GuardContact> allArriving = new List<GuardContact>();
+                    allArriving.Add(chosenContact);
+                    for (int i = 0; i < passengerContacts.Count; i++) allArriving.Add(passengerContacts[i]);
+                    if (allArriving.Count == 1) {
+                        ShowMessage(chosenContact.Name + " (" + chosenContact.RoleName + ")" + L(" te trae tu " + pv.DisplayName + " y se unira al equipo...", " is bringing your " + pv.DisplayName + " and joining your squad..."), 4000);
+                    } else {
+                        ShowMessage(JoinContactNames(allArriving) + L(" te traen tu " + pv.DisplayName + " y se uniran al equipo...", " are bringing your " + pv.DisplayName + " and joining your squad..."), 4200);
+                    }
                 } else if (fromPurchase) {
-                    ShowMessage(L("El Mecanico del concesionario te trae tu nuevo " + pv.DisplayName + "...", "The dealership Mechanic is delivering your new " + pv.DisplayName + "..."), 3800);
+                    string newWord = isBike ? L("tu nueva ", "your new ") : L("tu nuevo ", "your new ");
+                    ShowMessage(L("El Mecanico del concesionario te trae ", "The dealership Mechanic is delivering ") + newWord + pv.DisplayName + "...", 3800);
                 } else {
-                    ShowMessage(L("El Mecanico externo te trae tu " + pv.DisplayName + " (equipo lleno / sin contactos libres)...", "External Mechanic is delivering your " + pv.DisplayName + "..."), 3800);
+                    ShowMessage(L("El Mecanico externo (NPC) te trae tu " + pv.DisplayName + "...", "External Mechanic (NPC) is delivering your " + pv.DisplayName + "..."), 3800);
                 }
             } catch {
                 SafeDeletePed(driver);
-                try { if (Exists(veh)) veh.Delete(); } catch { }
+                for (int i = 0; i < spawnedPassengers.Count; i++) SafeDeletePed(spawnedPassengers[i]);
+                SafeDeleteVehicle(veh);
             }
         }
 
@@ -1280,6 +1397,14 @@ namespace PaidBodyguardsMod {
                 SafeDeleteBlip(d.Blip);
                 if (Exists(d.Driver)) {
                     try { d.Driver.isRequiredForMission = false; d.Driver.NoLongerNeeded(); } catch { }
+                }
+                if (d.Passengers != null) {
+                    for (int i = 0; i < d.Passengers.Count; i++) {
+                        Ped pp = d.Passengers[i];
+                        if (Exists(pp)) {
+                            try { pp.isRequiredForMission = false; pp.NoLongerNeeded(); } catch { }
+                        }
+                    }
                 }
                 activeVehicleDelivery = null;
                 ShowMessage(L("La entrega de tu vehiculo se cancelo.", "Your vehicle delivery was canceled."), 2600);
@@ -1338,14 +1463,32 @@ namespace PaidBodyguardsMod {
                             d.Driver.Task.LeaveVehicle(d.Vehicle, true);
                         } catch { }
                     }
+                    if (d.Passengers != null) {
+                        for (int i = 0; i < d.Passengers.Count; i++) {
+                            Ped pp = d.Passengers[i];
+                            if (!Exists(pp)) continue;
+                            try {
+                                pp.Task.ClearAll();
+                                pp.Task.LeaveVehicle(d.Vehicle, true);
+                            } catch { }
+                        }
+                    }
                 }
                 return;
             }
 
-            // Esperar a que el conductor salga del coche (o 2.5s max) para completar la entrega.
+            // Esperar a que conductor y pasajeros salgan del vehiculo (o 2.8s max) para completar la entrega.
             bool stillInCar = false;
             try { stillInCar = Exists(d.Driver) && d.Driver.isInVehicle(d.Vehicle); } catch { }
-            if (stillInCar && d.ElapsedMs < 2500.0) return;
+            if (!stillInCar && d.Passengers != null) {
+                for (int i = 0; i < d.Passengers.Count; i++) {
+                    Ped pp = d.Passengers[i];
+                    try {
+                        if (Exists(pp) && pp.isInVehicle(d.Vehicle)) { stillInCar = true; break; }
+                    } catch { }
+                }
+            }
+            if (stillInCar && d.ElapsedMs < 2800.0) return;
 
             FinishPersonalVehicleDelivery(d);
         }
@@ -1356,6 +1499,7 @@ namespace PaidBodyguardsMod {
 
             int slot = (d.SlotIndex == PersonalSlotBike) ? PersonalSlotBike : PersonalSlotCar;
             PersonalVehicleData pv = GetPersonalSlot(slot);
+            bool isBike = (slot == PersonalSlotBike) || (pv != null && pv.IsBike);
 
             activePersonalVehicles[slot] = d.Vehicle;
             try {
@@ -1365,8 +1509,11 @@ namespace PaidBodyguardsMod {
             } catch { }
             EnsurePersonalVehicleBlip(slot, activePersonalVehicles[slot]);
 
-            if (Exists(d.Driver) && !d.Driver.isDead) {
-                if (!d.IsExternalMechanic && d.DriverContact != null && GetRemainingGuardSlots() > 0 && !IsContactActive(d.DriverContact)) {
+            if (!d.IsExternalMechanic) {
+                List<GuardContact> joinedContacts = new List<GuardContact>();
+                GuardEntry driverGuard = null;
+
+                if (Exists(d.Driver) && !d.Driver.isDead && d.DriverContact != null && GetRemainingGuardSlots() > 0 && !IsContactActive(d.DriverContact)) {
                     GiveGuardArsenal(d.Driver, d.DriverContact, true);
                     GuardEntry ge = ActivateGuardPed(d.Driver, d.DriverContact, false);
                     if (ge != null) {
@@ -1375,30 +1522,70 @@ namespace PaidBodyguardsMod {
                             EnsureGuardInPlayerGroup(ge, 6);
                         } catch { }
                         ApplyTacticToGuard(ge, currentTactic);
-                        GuardBanter(ge, PickBanter(BanterVehicleDeliveryLines), "GENERIC_HI");
-                        ShowMessage(d.DriverContact.Name + L(" entrego tu " + pv.DisplayName + " y se unio al equipo.", " delivered your " + pv.DisplayName + " and joined the squad."), 3800);
+                        driverGuard = ge;
+                        joinedContacts.Add(d.DriverContact);
                     }
-                } else {
-                    string mechLine = PickBanter(d.FromPurchase ? BanterMechanicPurchaseDeliveryLines : BanterMechanicExternalDeliveryLines);
-                    try {
-                        d.Driver.isRequiredForMission = false;
-                        d.Driver.BlockPermanentEvents = false;
-                        d.Driver.Task.ClearAll();
-                        d.Driver.Task.WanderAround();
-                        d.Driver.SayAmbientSpeech(d.FromPurchase ? "GENERIC_HI" : "GENERIC_BYE");
-                        d.Driver.NoLongerNeeded();
-                    } catch { }
-                    externalDeliveryTalkPed = d.Driver;
-                    externalDeliveryDialogue = mechLine;
-                    externalDeliveryDialogueMs = 4500.0;
-                    cachedExtDeliveryValid = false;
-                    try {
-                        Vector3 dp = d.Driver.Position;
-                        cachedExtDeliveryPos = new Vector3(dp.X, dp.Y, dp.Z + 1.05f);
-                        cachedExtDeliveryValid = true;
-                    } catch { }
-                    ShowMessage(L("Mecanico: \"", "Mechanic: \"") + mechLine + "\"", 4200);
+                } else if (Exists(d.Driver) && !IsGuardActive(d.Driver)) {
+                    try { d.Driver.isRequiredForMission = false; d.Driver.NoLongerNeeded(); } catch { }
                 }
+
+                if (d.Passengers != null && d.PassengerContacts != null) {
+                    int pCount = Math.Min(d.Passengers.Count, d.PassengerContacts.Count);
+                    for (int i = 0; i < pCount; i++) {
+                        Ped pp = d.Passengers[i];
+                        GuardContact pc = d.PassengerContacts[i];
+                        if (Exists(pp) && !pp.isDead && pc != null && GetRemainingGuardSlots() > 0 && !IsContactActive(pc)) {
+                            GiveGuardArsenal(pp, pc, true);
+                            GuardEntry pge = ActivateGuardPed(pp, pc, false);
+                            if (pge != null) {
+                                try {
+                                    pge.Ped.BlockPermanentEvents = false;
+                                    EnsureGuardInPlayerGroup(pge, 6);
+                                } catch { }
+                                ApplyTacticToGuard(pge, currentTactic);
+                                if (driverGuard == null) driverGuard = pge;
+                                joinedContacts.Add(pc);
+                            }
+                        } else if (Exists(pp) && !IsGuardActive(pp)) {
+                            try { pp.isRequiredForMission = false; pp.NoLongerNeeded(); } catch { }
+                        }
+                    }
+                }
+
+                if (driverGuard != null) {
+                    GuardBanter(driverGuard, PickBanter(isBike ? BanterBikeDeliveryLines : BanterVehicleDeliveryLines), "GENERIC_HI");
+                }
+                if (joinedContacts.Count == 1) {
+                    ShowMessage(joinedContacts[0].Name + L(" entrego tu " + pv.DisplayName + " y se unio al equipo.", " delivered your " + pv.DisplayName + " and joined the squad."), 3800);
+                } else if (joinedContacts.Count > 1) {
+                    ShowMessage(JoinContactNames(joinedContacts) + L(" entregaron tu " + pv.DisplayName + " y se unieron al equipo.", " delivered your " + pv.DisplayName + " and joined the squad."), 4000);
+                }
+            } else if (Exists(d.Driver) && !d.Driver.isDead) {
+                string[] banterPool;
+                if (isBike) {
+                    banterPool = d.FromPurchase ? BanterMechanicBikePurchaseDeliveryLines : BanterMechanicBikeExternalDeliveryLines;
+                } else {
+                    banterPool = d.FromPurchase ? BanterMechanicPurchaseDeliveryLines : BanterMechanicExternalDeliveryLines;
+                }
+                string mechLine = PickBanter(banterPool);
+                try {
+                    d.Driver.isRequiredForMission = false;
+                    d.Driver.BlockPermanentEvents = false;
+                    d.Driver.Task.ClearAll();
+                    d.Driver.Task.WanderAround();
+                    d.Driver.SayAmbientSpeech(d.FromPurchase ? "GENERIC_HI" : "GENERIC_BYE");
+                    d.Driver.NoLongerNeeded();
+                } catch { }
+                externalDeliveryTalkPed = d.Driver;
+                externalDeliveryDialogue = mechLine;
+                externalDeliveryDialogueMs = 4500.0;
+                cachedExtDeliveryValid = false;
+                try {
+                    Vector3 dp = d.Driver.Position;
+                    cachedExtDeliveryPos = new Vector3(dp.X, dp.Y, dp.Z + 1.05f);
+                    cachedExtDeliveryValid = true;
+                } catch { }
+                ShowMessage(L("Mecanico: \"", "Mechanic: \"") + mechLine + "\"", 4200);
             }
         }
 
@@ -1572,10 +1759,44 @@ namespace PaidBodyguardsMod {
             }
         }
 
+        private bool TryFindAdjacentClearParkingSpot(Vector3 savedPos, float savedHeading, bool isBike, out Vector3 clearPos) {
+            clearPos = Vector3.Zero;
+            float fx, fy;
+            HeadingToForward2D(savedHeading, out fx, out fy);
+            float rx = fy;
+            float ry = -fx;
+
+            float clearRadius = isBike ? 1.15f : 2.6f;
+            float[] sideDists = isBike ? new float[] { 1.6f, -1.6f, 2.4f, -2.4f } : new float[] { 3.0f, -3.0f, 4.2f, -4.2f };
+            float[] fwdDists = isBike ? new float[] { 0.0f, 2.2f, -2.2f, 3.6f, -3.6f } : new float[] { 0.0f, 5.2f, -5.2f };
+
+            for (int fi = 0; fi < fwdDists.Length; fi++) {
+                for (int si = 0; si < sideDists.Length; si++) {
+                    float f = fwdDists[fi];
+                    float s = sideDists[si];
+                    Vector3 cand = new Vector3(
+                        savedPos.X + (fx * f) + (rx * s),
+                        savedPos.Y + (fy * f) + (ry * s),
+                        savedPos.Z);
+                    float gz = -999.0f;
+                    try { gz = World.GetGroundZ(new Vector3(cand.X, cand.Y, cand.Z + 2.0f)); } catch { }
+                    if (gz <= -50.0f || Math.Abs(gz - savedPos.Z) > 2.5f) continue;
+                    Vector3 testPos = new Vector3(cand.X, cand.Y, gz + 0.25f);
+                    Vehicle blocker = null;
+                    try { blocker = World.GetClosestVehicle(testPos, clearRadius); } catch { }
+                    if (Exists(blocker)) continue;
+                    clearPos = testPos;
+                    return true;
+                }
+            }
+            return false;
+        }
+
         private bool TryRestoreParkedPersonalVehicle(int slot, Vector3 playerPos) {
             PersonalVehicleData pv = GetPersonalSlot(slot);
             if (pv == null || !pv.HasVehicle || pv.IsDestroyed || !pv.HasLastParkedPos) return false;
             if ((activeVehicleDelivery != null && activeVehicleDelivery.SlotIndex == slot) || Exists(activePersonalVehicles[slot])) return false;
+            if (IsPlayerInInterior()) return false;
 
             Vector3 savedPos = new Vector3(pv.LastParkedX, pv.LastParkedY, pv.LastParkedZ);
             if (playerPos.DistanceTo(savedPos) > 75.0f) return false;
@@ -1588,19 +1809,24 @@ namespace PaidBodyguardsMod {
             Vector3 spawnPos = new Vector3(savedPos.X, savedPos.Y, gz + 0.25f);
             float spawnHeading = pv.LastParkedHeading;
 
-            // Si otro vehiculo ya ocupa exactamente la plaza, desplazar suavemente al punto libre cercano sin encimarlos.
-            // Usar radio menor para motos (1.8m) para que coche y moto puedan aparcar lado a lado en el mismo piso franco.
-            float blockRadius = pv.IsBike ? 1.8f : 3.0f;
+            // Radio compacto (1.15m en moto / 2.6m en coche) para permitir aparcar dos vehiculos muy cerca en la misma plaza.
+            // Si otro vehiculo ocupa exactamente el punto, buscar primero un hueco pegado en la misma plaza antes de buscar calle cercana.
+            float blockRadius = pv.IsBike ? 1.15f : 2.6f;
             try {
                 Vehicle blocking = World.GetClosestVehicle(spawnPos, blockRadius);
                 if (Exists(blocking)) {
-                    Vector3 altPos;
-                    float altHeading;
-                    if (TryFindOpenRoadNode(spawnPos, 4.0f, 18.0f, true, out altPos, out altHeading)) {
-                        spawnPos = new Vector3(altPos.X, altPos.Y, altPos.Z + 0.25f);
-                        spawnHeading = altHeading;
+                    Vector3 adjPos;
+                    if (TryFindAdjacentClearParkingSpot(savedPos, spawnHeading, pv.IsBike, out adjPos)) {
+                        spawnPos = adjPos;
                     } else {
-                        return false;
+                        Vector3 altPos;
+                        float altHeading;
+                        if (TryFindOpenRoadNode(spawnPos, 4.0f, 22.0f, true, out altPos, out altHeading)) {
+                            spawnPos = new Vector3(altPos.X, altPos.Y, altPos.Z + 0.25f);
+                            spawnHeading = altHeading;
+                        } else {
+                            return false;
+                        }
                     }
                 }
             } catch { }
@@ -1782,7 +2008,7 @@ namespace PaidBodyguardsMod {
             float spd = 0f;
             try { spd = targetVeh.Speed; } catch { }
             if (spd > 1.8f) {
-                ShowMessage(L("Deten el vehiculo por completo antes de pedir al Mecanico que abra el capo.", "Stop the vehicle completely before asking the Mechanic to pop the hood."), 2800);
+                ShowMessage(L("Deten el vehiculo por completo antes de pedir al Mecanico que lo repare.", "Stop the vehicle completely before asking the Mechanic to repair it."), 2800);
                 return;
             }
             if (GetVehicleDamageRatio(targetVeh) < 0.02f) {
@@ -1837,11 +2063,11 @@ namespace PaidBodyguardsMod {
                 BeginApproachingHood(mech.Ped, targetVeh);
             }
 
-            GuardBanter(mech, PickBanter(BanterMechanicRepairStartLines), "GENERIC_YES");
+            GuardBanter(mech, PickBanter(IsBikeVehicle(targetVeh) ? BanterMechanicBikeRepairStartLines : BanterMechanicRepairStartLines), "GENERIC_YES");
             string costTag = useKit
                 ? L(" (1 kit)", " (1 kit)")
                 : (L(" (sin kits: piezas $", " (no kits: parts $") + partsCost + ")");
-            ShowMessage(mech.Contact.Name + L(" va a revisar el motor", " is heading to the hood") + costTag + "...", 2800);
+            ShowMessage(mech.Contact.Name + L(" va a revisar el motor", " is heading to check the engine") + costTag + "...", 2800);
         }
 
         private void TryCallExternalMechanicRepair(Vehicle targetVeh) {
@@ -1871,12 +2097,7 @@ namespace PaidBodyguardsMod {
 
             Vector3 spawnPos;
             float spawnH;
-            if (!TryFindOpenRoadNodeFacingTarget(vPos, 32.0f, 85.0f, true, vPos, out spawnPos, out spawnH)) {
-                spawnPos = World.GetNextPositionOnStreet(vPos.Around(35.0f));
-                spawnH = ComputeHeadingFromDelta(vPos.X - spawnPos.X, vPos.Y - spawnPos.Y);
-                if (spawnH < 0.0f) spawnH += 360.0f;
-            }
-            if (spawnPos == Vector3.Zero) {
+            if (!FindStreetSpawnFacingPoint(vPos, 32.0f, 85.0f, 35.0f, out spawnPos, out spawnH)) {
                 ShowMessage(L("No se encontro carretera cercana para la furgoneta del Mecanico.", "No nearby road found for the Mechanic van."), 2800);
                 return;
             }
@@ -2470,16 +2691,234 @@ namespace PaidBodyguardsMod {
                     System.Drawing.Color.FromArgb(255, 255, 200, 110),
                     true);
             } else {
-                GuardContact deliveryMate = (GetRemainingGuardSlots() > 0) ? FindBestDeliveryContact() : null;
-                string whoText = (deliveryMate != null)
-                    ? (L("Lo traera ", "Delivered by ") + deliveryMate.Name + " (" + deliveryMate.RoleName + ")" + L(" y se unira al equipo.", " who will join your squad."))
-                    : L("Equipo lleno o sin contactos libres: lo traera el Mecanico externo y luego se ira.", "Squad full or no free contacts: external Mechanic will deliver it and leave.");
+                int seatCap = GetPersonalVehicleSeatCapacity(pv);
+                int maxCrew = Math.Min(Math.Min(GetRemainingGuardSlots(), seatCap), maxGuards);
+                string crewHint = (maxCrew > 0)
+                    ? L("Elige quien lo trae: el Mecanico externo (NPC, entrega y se va) o de 1 a " + maxCrew + " companero(s) de tu agenda (llegaran juntos en el vehiculo y se uniran al equipo).", "Choose who delivers it: External Mechanic (NPC, drops it off and leaves) or 1-" + maxCrew + " roster guard(s) who arrive inside and join your squad.")
+                    : L("Elige entrega con el Mecanico externo (NPC, entrega y se va). Tu equipo esta lleno para sumar companeros.", "Choose delivery via External Mechanic (NPC, drops it off and leaves). Your squad is currently full.");
                 AddMenuEntry(
                     isBikeSlot ? L("  Pedir entrega de mi moto", "  Call my bike delivery") : L("  Pedir entrega de mi coche", "  Call my car delivery"),
-                    whoText + L("\n(No borra ni mueve tu otro vehiculo personal aparcado.)", "\n(Does not delete or move your other parked personal vehicle.)"),
+                    crewHint + L("\nPlazas del vehiculo: ", "\nVehicle seats: ") + seatCap + L("\n(No borra ni mueve tu otro vehiculo personal aparcado.)", "\n(Does not delete or move your other parked personal vehicle.)"),
                     true,
-                    () => { CloseMenu(); RequestPersonalVehicleDelivery(capturedSlot, false); },
+                    () => {
+                        pendingDeliverySlot = capturedSlot;
+                        deliveryQueuedContactIds.Clear();
+                        NavigateMenuTo("personal_vehicle_delivery");
+                    },
                     System.Drawing.Color.FromArgb(255, 140, 255, 165));
+            }
+        }
+
+        private string BuildQueuedDeliveryNames(List<GuardContact> res) {
+            List<GuardContact> picked = new List<GuardContact>();
+            for (int i = 0; i < deliveryQueuedContactIds.Count; i++) {
+                int qid = deliveryQueuedContactIds[i];
+                for (int r = 0; r < res.Count; r++) {
+                    if (res[r].Id == qid) { picked.Add(res[r]); break; }
+                }
+            }
+            return JoinContactNames(picked);
+        }
+
+        private void ToggleDeliveryContactSelection(int contactId, int maxCrew) {
+            List<GuardContact> res = GetReserveContacts();
+            GuardContact target = null;
+            for (int i = 0; i < res.Count; i++) {
+                if (res[i].Id == contactId) { target = res[i]; break; }
+            }
+            if (target == null) {
+                ShowMessage(L("Ese contacto ya no esta disponible.", "That contact is no longer available."), 2200);
+                BuildMenuEntries();
+                return;
+            }
+            if (IsIncapacitated(target)) {
+                ShowIncapacitatedMessage(target);
+                return;
+            }
+            if (deliveryQueuedContactIds.Contains(contactId)) {
+                deliveryQueuedContactIds.Remove(contactId);
+                BuildMenuEntries();
+                return;
+            }
+            int freeSlots = GetRemainingGuardSlots();
+            if (freeSlots <= 0) {
+                HasFreeSlot();
+                return;
+            }
+            if (maxCrew <= 1 && deliveryQueuedContactIds.Count == 0) {
+                List<GuardContact> single = new List<GuardContact>();
+                single.Add(target);
+                deliveryQueuedContactIds.Clear();
+                CloseMenu();
+                RequestPersonalVehicleDelivery(pendingDeliverySlot, false, single);
+                return;
+            }
+            if (deliveryQueuedContactIds.Count >= maxCrew) {
+                ShowMessage(L("Maximo " + maxCrew + " companero(s) en este vehiculo. Pulsa 'Pedir entrega con seleccionados' arriba.", "Max " + maxCrew + " guard(s) in this vehicle. Select 'Deliver with selected' above."), 2800);
+                return;
+            }
+            deliveryQueuedContactIds.Add(contactId);
+            BuildMenuEntries();
+        }
+
+        private void DispatchSelectedDeliveryContacts() {
+            if (deliveryQueuedContactIds.Count == 0) return;
+            List<GuardContact> res = GetReserveContacts();
+            List<GuardContact> batch = new List<GuardContact>();
+            for (int i = 0; i < deliveryQueuedContactIds.Count; i++) {
+                int qid = deliveryQueuedContactIds[i];
+                for (int r = 0; r < res.Count; r++) {
+                    if (res[r].Id == qid && !IsIncapacitated(res[r])) {
+                        batch.Add(res[r]);
+                        break;
+                    }
+                }
+            }
+            deliveryQueuedContactIds.Clear();
+            if (batch.Count == 0) {
+                BuildMenuEntries();
+                return;
+            }
+            CloseMenu();
+            RequestPersonalVehicleDelivery(pendingDeliverySlot, false, batch);
+        }
+
+        private void DispatchBatchAvailableDeliveryContacts(int maxToBring) {
+            List<GuardContact> res = GetReserveContacts();
+            List<GuardContact> batch = new List<GuardContact>();
+            // Priorizar Mecanico primero, luego el resto disponibles hasta llenar plazas.
+            for (int i = 0; i < res.Count && batch.Count < maxToBring; i++) {
+                if (!IsIncapacitated(res[i]) && CanDoMechanic(res[i])) batch.Add(res[i]);
+            }
+            for (int i = 0; i < res.Count && batch.Count < maxToBring; i++) {
+                if (!IsIncapacitated(res[i]) && !batch.Contains(res[i])) batch.Add(res[i]);
+            }
+            deliveryQueuedContactIds.Clear();
+            if (batch.Count == 0) return;
+            CloseMenu();
+            RequestPersonalVehicleDelivery(pendingDeliverySlot, false, batch);
+        }
+
+        private void BuildPersonalVehicleDeliveryMenuEntries() {
+            PersonalVehicleData pv = GetPersonalSlot(pendingDeliverySlot);
+            if (pv == null || !pv.HasVehicle || pv.IsDestroyed) {
+                deliveryQueuedContactIds.Clear();
+                NavigateMenuTo("personal_vehicle");
+                return;
+            }
+
+            List<GuardContact> res = GetReserveContacts();
+            for (int k = deliveryQueuedContactIds.Count - 1; k >= 0; k--) {
+                int qid = deliveryQueuedContactIds[k];
+                bool valid = false;
+                for (int r = 0; r < res.Count; r++) {
+                    if (res[r].Id == qid && !IsIncapacitated(res[r])) { valid = true; break; }
+                }
+                if (!valid) deliveryQueuedContactIds.RemoveAt(k);
+            }
+
+            int seatCap = GetPersonalVehicleSeatCapacity(pv);
+            int freeSlots = GetRemainingGuardSlots();
+            int maxCrew = Math.Min(Math.Min(freeSlots, seatCap), maxGuards);
+            int availCount = 0;
+            for (int i = 0; i < res.Count; i++) {
+                if (!IsIncapacitated(res[i])) availCount++;
+            }
+
+            int capturedSlot = pendingDeliverySlot;
+            string vehWord = pv.IsBike ? L("moto", "bike") : L("coche", "car");
+
+            AddMenuEntry(
+                L("< Volver a Mis vehiculos", "< Back to My vehicles"),
+                L("Volver a la lista de tus vehiculos personales.", "Return to your personal vehicles list."),
+                true,
+                () => { deliveryQueuedContactIds.Clear(); NavigateMenuTo("personal_vehicle"); },
+                System.Drawing.Color.FromArgb(255, 200, 212, 226));
+
+            AddMenuEntry(
+                L("Mecanico externo (NPC) - solo entrega", "External Mechanic (NPC) - delivery only"),
+                L("Vehiculo: ", "Vehicle: ") + pv.DisplayName
+                    + L("\nConductor: Mecanico externo (NPC)\nCoste: Gratis\n\nEl Mecanico del taller conduce tu " + vehWord + " hasta tu posicion, te entrega las llaves y se marcha a pie.\nNo ocupa hueco en tu equipo.", "\nDriver: External Mechanic (NPC)\nCost: Free\n\nThe shop Mechanic drives your " + vehWord + " to you, hands over the keys, and leaves on foot.\nDoes not use any squad slot."),
+                true,
+                () => { deliveryQueuedContactIds.Clear(); CloseMenu(); RequestPersonalVehicleDelivery(capturedSlot, false, null); },
+                System.Drawing.Color.FromArgb(255, 255, 218, 120));
+
+            if (deliveryQueuedContactIds.Count > 0) {
+                string qNames = BuildQueuedDeliveryNames(res);
+                AddMenuEntry(
+                    L("Pedir entrega con seleccionados (", "Deliver with selected (") + deliveryQueuedContactIds.Count + "/" + Math.Max(1, maxCrew) + ")",
+                    L("Vehiculo: ", "Vehicle: ") + pv.DisplayName + " (" + seatCap + L(" plazas)", " seats)")
+                        + L("\nTripulacion elegida: ", "\nSelected crew: ") + qNames
+                        + L("\n\nLlegaran juntos en tu " + vehWord + " (si elegiste un Mecanico, el conducira) y todos se uniran al equipo al llegar.", "\n\nThey will arrive together in your " + vehWord + " (Mechanic drives if selected) and all join your squad upon arrival."),
+                    true,
+                    DispatchSelectedDeliveryContacts,
+                    System.Drawing.Color.FromArgb(255, 120, 255, 145));
+
+                AddMenuEntry(
+                    L("Limpiar seleccion", "Clear selection"),
+                    L("Desmarca todos los companeros elegidos para esta entrega.", "Clear all selected companions for this delivery."),
+                    true,
+                    () => { deliveryQueuedContactIds.Clear(); BuildMenuEntries(); },
+                    System.Drawing.Color.FromArgb(255, 255, 190, 130));
+            } else {
+                int quickBatch = Math.Min(availCount, maxCrew);
+                if (quickBatch >= 2) {
+                    AddMenuEntry(
+                        L("Traer con equipo disponible (", "Bring with available squad (") + quickBatch + L(" en vehiculo)", " in vehicle)"),
+                        L("Envia a los " + quickBatch + " primeros companeros disponibles de tu agenda (priorizando tu Mecanico al volante) dentro de tu " + pv.DisplayName + ".", "Dispatches the first " + quickBatch + " available roster guards (prioritizing your Mechanic as driver) inside your " + pv.DisplayName + "."),
+                        true,
+                        () => DispatchBatchAvailableDeliveryContacts(quickBatch),
+                        System.Drawing.Color.FromArgb(255, 130, 235, 255));
+                }
+            }
+
+            if (res.Count == 0) {
+                AddMenuEntry(
+                    L("(Sin companeros en agenda)", "(No reserve contacts)"),
+                    L("No tienes companeros en reserva.\nPuedes usar 'Mecanico externo (NPC)' arriba para recibir tu " + vehWord + ".", "You have no reserve contacts.\nUse 'External Mechanic (NPC)' above to get your " + vehWord + " delivered."),
+                    false,
+                    null,
+                    System.Drawing.Color.FromArgb(255, 190, 198, 210));
+                return;
+            }
+
+            for (int i = 0; i < res.Count; i++) {
+                GuardContact c = res[i];
+                int capturedId = c.Id;
+                int capturedMax = maxCrew;
+                bool queued = deliveryQueuedContactIds.Contains(c.Id);
+                bool incap = IsIncapacitated(c);
+                string remaining = incap ? FormatRemaining(GetIncapacitatedRemaining(c)) : "";
+                string lvTag = enableLevels ? (" Lv." + ClampInt(c.Level, 1, maxLevel)) : "";
+                string stateTag = incap ? (" [INCAP " + remaining + "]") : (queued ? L(" [ELEGIDO]", " [SELECTED]") : "");
+                string label = (i + 1) + ". " + c.Name + lvTag + " (" + c.RoleName + ")" + stateTag;
+
+                string armas = BuildContactWeaponsText(c);
+                string headerNote;
+                if (incap) {
+                    headerNote = L("Estado: INCAPACITADO\nDisponible en: " + remaining + "\nNo puede entregar el vehiculo hasta recuperarse.", "Status: INCAPACITATED\nAvailable in: " + remaining + "\nCannot deliver until recovered.");
+                } else if (maxCrew <= 0) {
+                    headerNote = L("Equipo lleno (" + activeGuards.Count + "/" + maxGuards + ").\nUsa 'Mecanico externo (NPC)' arriba o despide a un guardia activo.", "Squad full (" + activeGuards.Count + "/" + maxGuards + ").\nUse 'External Mechanic (NPC)' above or dismiss an active guard.");
+                } else if (maxCrew == 1) {
+                    headerNote = L("Enter: pedir que " + c.Name + " te traiga tu " + pv.DisplayName + " y se una al equipo (1 hueco libre).", "Enter: have " + c.Name + " deliver your " + pv.DisplayName + " and join your squad (1 slot free).");
+                } else {
+                    headerNote = L("Enter: marcar/desmarcar para traer tu " + pv.DisplayName + " (hasta " + maxCrew + " plazas libres).\nLuego pulsa 'Pedir entrega con seleccionados' arriba.", "Enter: toggle to deliver your " + pv.DisplayName + " (up to " + maxCrew + " seats/slots).\nThen select 'Deliver with selected' above.");
+                }
+
+                string info = headerNote
+                    + "\n\n" + c.Name + " (" + c.RoleName + ")"
+                    + "\nHP " + c.Health + "/" + c.MaxHealth
+                    + L(" | Chal ", " | Armor ") + c.Armor + "/" + c.MaxArmor
+                    + L("\nArmas: ", "\nWeapons: ") + armas
+                    + L("\nPlazas vehiculo: ", "\nVehicle seats: ") + seatCap + L(" | Huecos equipo: ", " | Free slots: ") + freeSlots;
+
+                System.Drawing.Color col = incap
+                    ? System.Drawing.Color.FromArgb(255, 255, 110, 110)
+                    : (queued
+                        ? System.Drawing.Color.FromArgb(255, 120, 255, 145)
+                        : (CanDoMechanic(c) ? System.Drawing.Color.FromArgb(255, 165, 235, 255) : System.Drawing.Color.White));
+
+                AddMenuEntry(label, info, true, () => ToggleDeliveryContactSelection(capturedId, capturedMax), col);
             }
         }
 

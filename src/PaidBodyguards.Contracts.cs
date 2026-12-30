@@ -807,6 +807,7 @@ namespace PaidBodyguardsMod {
         private void SpawnDeliveryBuyerEncounter(ActiveContract c) {
             try {
                 Model buyerModel = ParseModel("M_Y_Dealer", "M_Y_GenStreet_11");
+                if (!buyerModel.isValid) buyerModel = new Model("M_Y_GenStreet_11");
                 Vector3 bPos = c.TargetPos;
                 try {
                     float gz = World.GetGroundZ(bPos);

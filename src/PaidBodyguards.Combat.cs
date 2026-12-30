@@ -972,7 +972,7 @@ namespace PaidBodyguardsMod {
             if (prevHigh != nextHigh) {
                 SyncGuardAccuracy(g);
                 if (nextHigh) {
-                    ShowMessage(g.Contact.Name + " alcanzo Lealtad Alta (" + next + "% | +" + loyaltyHighAccuracyBonus + " precision).", 3500);
+                    ShowMessage(L(g.Contact.Name + " alcanzo Lealtad Alta (" + next + "% | +" + loyaltyHighAccuracyBonus + " precision).", g.Contact.Name + " reached High Loyalty (" + next + "% | +" + loyaltyHighAccuracyBonus + " accuracy)."), 3500);
                     GuardBanter(g, PickBanter(BanterLoyalLines), "GENERIC_THANKS");
                 }
             }
@@ -998,7 +998,7 @@ namespace PaidBodyguardsMod {
             activeGuards.Remove(g);
             roster.Remove(g.Contact);
             if (selectedGuardIndex >= activeGuards.Count) selectedGuardIndex = activeGuards.Count - 1;
-            ShowMessage(name + " perdio toda lealtad (0%) y abandono tu equipo para siempre.", 4500);
+            ShowMessage(L(name + " perdio toda lealtad (0%) y abandono tu equipo para siempre.", name + " lost all loyalty (0%) and left your squad forever."), 4500);
         }
 
         private void UpdateGuardLoyalty(double deltaMs) {
@@ -1031,7 +1031,7 @@ namespace PaidBodyguardsMod {
         private void ToggleMissionEconomy() {
             enableMissionEconomy = !enableMissionEconomy;
             try { lastObservedMoney = Player.Money; } catch { lastObservedMoney = -1; }
-            ShowMessage("Economia misiones (progresiva): " + (enableMissionEconomy ? "ON" : "OFF"), 2500);
+            ShowMessage(L("Economia misiones (progresiva): ", "Mission economy (progressive): ") + (enableMissionEconomy ? "ON" : "OFF"), 2500);
             PersistIniSetting("Economia", "ReducirPagaMisiones", enableMissionEconomy ? "true" : "false");
             BuildMenuEntries();
         }
@@ -1097,9 +1097,9 @@ namespace PaidBodyguardsMod {
                         }
 
                         if (rewardedGuards > 0) {
-                            ShowMessage("Reparto botin/gastos: -$" + cut + " (neto $" + net + ") | Equipo +" + economyLoyaltyBonus + " lealtad.", 4200);
+                            ShowMessage(L("Reparto botin/gastos: -$" + cut + " (neto $" + net + ") | Equipo +" + economyLoyaltyBonus + " lealtad.", "Crew cut/expenses: -$" + cut + " (net $" + net + ") | Squad +" + economyLoyaltyBonus + " loyalty."), 4200);
                         } else {
-                            ShowMessage("Economia progresiva: ajuste -$" + cut + " (neto $" + net + ").", 3800);
+                            ShowMessage(L("Economia progresiva: ajuste -$" + cut + " (neto $" + net + ").", "Progressive economy: cut -$" + cut + " (net $" + net + ")."), 3800);
                         }
                         return;
                     } catch { }
@@ -1187,7 +1187,7 @@ namespace PaidBodyguardsMod {
                         if (g.OutOfAmmoBanterMs <= 0.0) {
                             g.OutOfAmmoBanterMs = 10000.0;
                             GuardBanter(g, PickBanter(BanterWeaponSwitchLines), "GENERIC_CURSE");
-                            ShowMessage(g.Contact.Name + " se quedo sin balas en " + GetShortWeaponName(cur) + " -> cambia a " + GetShortWeaponName(nextWeapon) + ".", 2800);
+                            ShowMessage(L(g.Contact.Name + " se quedo sin balas en " + GetShortWeaponName(cur) + " -> cambia a " + GetShortWeaponName(nextWeapon) + ".", g.Contact.Name + " ran out of ammo for " + GetShortWeaponName(cur) + " -> switched to " + GetShortWeaponName(nextWeapon) + "."), 2800);
                         }
                     } else {
                         // Sin municion en ninguna arma de fuego: en 'A distancia' guardar el arma (sin cargar a melee); en 'Ambos' pasar a melee o punos.
@@ -2104,7 +2104,7 @@ namespace PaidBodyguardsMod {
                 string discountNote = (startLevel < 5 && c.Level >= 5 && salaryDiscountLevel5Pct > 0)
                     ? (" | -" + salaryDiscountLevel5Pct + "% sueldo")
                     : "";
-                ShowMessage(c.Name + " subio a Nivel " + c.Level + "! (+" + levelBonusHealth + " HP, +" + levelBonusAccuracy + " Prec, +" + levelBonusArmor + " Chal" + discountNote + ")", 4500);
+                ShowMessage(L(c.Name + " subio a Nivel " + c.Level + "! (+" + levelBonusHealth + " HP, +" + levelBonusAccuracy + " Prec, +" + levelBonusArmor + " Chal" + discountNote + ")", c.Name + " leveled up to Lv." + c.Level + "! (+" + levelBonusHealth + " HP, +" + levelBonusAccuracy + " Acc, +" + levelBonusArmor + " Armor" + discountNote + ")"), 4500);
                 GuardBanter(g, "Lv." + c.Level + "! " + PickBanter(BanterLevelUpLines), "GENERIC_CHEER");
                 AdjustGuardLoyalty(g, loyaltyDeltaLevelUp, false);
             }
@@ -2277,26 +2277,48 @@ namespace PaidBodyguardsMod {
             } catch { }
         }
 
+        private float GetEffectiveFormationSpacing() {
+            if (groupFormation == 0) return 1.5f;
+            if (groupFormation == 1) return Math.Max(1.5f, groupFormationSpacing);
+            if (groupFormation >= 2) return 5.0f;
+            return 2.0f;
+        }
+
+        private float GetEffectiveFormationSeparation() {
+            if (groupFormation == 0) return 28.0f;
+            if (groupFormation == 1) return 45.0f;
+            if (groupFormation >= 2) return 65.0f;
+            return 40.0f;
+        }
+
         private void ApplyGroupFormation() {
             if (groupFormation < 0) return;
+            // NOTA: No llamar a Player.Group.Formation (SET_GROUP_FORMATION lanza AccessViolationException en GTA IV 1.2.0.59 con ScriptHookDotNet).
+            // En su lugar aplicamos presets seguros mediante FormationSpacing y SeparationRange.
             try {
-                Player.Group.Formation = groupFormation;
-                Player.Group.FormationSpacing = Math.Max(0.5f, groupFormationSpacing);
+                if (!Player.isPlaying || !Exists(Player.Character)) return;
+                Player.Group.FormationSpacing = GetEffectiveFormationSpacing();
+                if (currentTactic == TacticMode.Follow) {
+                    Player.Group.SeparationRange = GetEffectiveFormationSeparation();
+                }
             } catch { }
         }
 
         private string GetFormationLabel() {
-            return groupFormation < 0 ? "Auto" : groupFormation.ToString();
+            if (groupFormation < 0) return "Auto";
+            if (groupFormation == 0) return L("Cerrada (1.5m)", "Tight (1.5m)");
+            if (groupFormation == 1) return L("Normal (" + GetEffectiveFormationSpacing().ToString("0.0", CultureInfo.InvariantCulture) + "m)", "Normal (" + GetEffectiveFormationSpacing().ToString("0.0", CultureInfo.InvariantCulture) + "m)");
+            return L("Abierta (5.0m)", "Wide (5.0m)");
         }
 
         private void CycleGroupFormation() {
             groupFormation++;
-            if (groupFormation > 4) groupFormation = -1;
+            if (groupFormation > 2) groupFormation = -1;
             ApplyGroupFormation();
             if (groupFormation >= 0) {
                 for (int i = 0; i < activeGuards.Count; i++) ApplyTacticToGuard(activeGuards[i], currentTactic);
             }
-            ShowMessage("Formacion de equipo: " + GetFormationLabel() + (groupFormation < 0 ? "" : " (espaciado " + groupFormationSpacing + ")"), 2200);
+            ShowMessage(L("Formacion de equipo: ", "Squad spacing: ") + GetFormationLabel(), 2200);
             PersistIniSetting("Equipo", "FormacionEquipo", groupFormation.ToString());
             BuildMenuEntries();
         }
@@ -2304,14 +2326,14 @@ namespace PaidBodyguardsMod {
         private void ToggleFireDiscipline() {
             fireDisciplineEnabled = !fireDisciplineEnabled;
             if (!fireDisciplineEnabled && fireDisciplineActive) UpdateFireDiscipline();
-            ShowMessage("Disciplina de fuego: " + (fireDisciplineEnabled ? "ON" : "OFF"), 1800);
+            ShowMessage(L("Disciplina de fuego: ", "Fire discipline: ") + (fireDisciplineEnabled ? "ON" : "OFF"), 1800);
             PersistIniSetting("Equipo", "DisciplinaDeFuego", fireDisciplineEnabled ? "true" : "false");
             BuildMenuEntries();
         }
 
         private void ToggleBanter() {
             banterEnabled = !banterEnabled;
-            ShowMessage("Comentarios de guardias: " + (banterEnabled ? "ON" : "OFF"), 1800);
+            ShowMessage(L("Comentarios de guardias: ", "Guard banter: ") + (banterEnabled ? "ON" : "OFF"), 1800);
             PersistIniSetting("Equipo", "BanterGuardias", banterEnabled ? "true" : "false");
             BuildMenuEntries();
         }
@@ -2358,7 +2380,7 @@ namespace PaidBodyguardsMod {
             CleanupGuards();
             if (activeGuards.Count == 0) {
                 selectedGuardIndex = -1;
-                ShowMessage("No hay guardias activos para seleccionar.", 2000);
+                ShowMessage(L("No hay guardias activos para seleccionar.", "No active guards to select."), 2000);
                 return;
             }
             EnsureSelectedGuardValid();
@@ -2367,18 +2389,18 @@ namespace PaidBodyguardsMod {
             GuardEntry g = GetSelectedGuard();
             if (g != null) {
                 vehSelectHeadHudMs = 3500.0;
-                ShowMessage("Seleccionado: " + g.Contact.Name + " (" + g.Contact.RoleName + ")", 1800);
+                ShowMessage(L("Seleccionado: ", "Selected: ") + g.Contact.Name + " (" + g.Contact.RoleName + ")", 1800);
             }
         }
 
         private void CycleSelectedGuardTactic() {
             GuardEntry g = GetSelectedGuard();
             if (g == null) {
-                ShowMessage("No hay guardia seleccionado.", 2000);
+                ShowMessage(L("No hay guardia seleccionado.", "No guard selected."), 2000);
                 return;
             }
             if (!Exists(g.Ped) || g.Ped.isDead || g.Downed) {
-                ShowMessage("El guardia seleccionado no puede recibir ordenes ahora.", 2200);
+                ShowMessage(L("El guardia seleccionado no puede recibir ordenes ahora.", "Selected guard cannot take orders right now."), 2200);
                 return;
             }
 
@@ -2493,7 +2515,7 @@ namespace PaidBodyguardsMod {
             }
 
             string label = GetCombatStyleLabel(combatStyle);
-            ShowMessage("Estilo de combate: " + label + " (" + activeGuards.Count + " guardias)", 2800);
+            ShowMessage(L("Estilo de combate: ", "Combat style: ") + label + " (" + activeGuards.Count + L(" guardias)", " guards)"), 2800);
             if (activeGuards.Count > 0) {
                 GuardEntry speaker = GetSelectedGuard() ?? activeGuards[0];
                 if (IsGuardAvailable(speaker)) {
@@ -3343,15 +3365,15 @@ namespace PaidBodyguardsMod {
         private void TryBuyAmmo() {
             CleanupGuards();
             if (playerMeleeActive) {
-                ShowMessage("Termina la pelea cuerpo a cuerpo antes de comprar municion.", 3000);
+                ShowMessage(L("Termina la pelea cuerpo a cuerpo antes de comprar municion.", "Finish the melee fight before buying ammo."), 3000);
                 return;
             }
             if (!enableLimitedAmmo) {
-                ShowMessage("La municion limitada esta desactivada en el INI.", 3000);
+                ShowMessage(L("La municion limitada esta desactivada en el INI.", "Limited ammo is disabled in the INI."), 3000);
                 return;
             }
             if (activeGuards.Count == 0) {
-                ShowMessage("No tienes guardaespaldas a los que recargar.", 2500);
+                ShowMessage(L("No tienes guardaespaldas a los que recargar.", "You have no bodyguards to refill."), 2500);
                 return;
             }
 
@@ -3370,7 +3392,7 @@ namespace PaidBodyguardsMod {
             }
 
             if (needy.Count == 0) {
-                ShowMessage("Todo el equipo tiene la municion llena.", 3000);
+                ShowMessage(L("Todo el equipo tiene la municion llena.", "Your whole squad already has full ammo."), 3000);
                 return;
             }
 
@@ -3395,21 +3417,21 @@ namespace PaidBodyguardsMod {
                 SyncPrimarySecondary(c);
             }
             SaveRosterIfEnabled();
-            ShowMessage("Municion repuesta (" + refilledWeapons + " arma(s) / " + needy.Count + " guardia(s)): -$" + totalCost + ".", 3500);
+            ShowMessage(L("Municion repuesta (" + refilledWeapons + " arma(s) / " + needy.Count + " guardia(s)): -$" + totalCost + ".", "Ammo refilled (" + refilledWeapons + " weapon(s) / " + needy.Count + " guard(s)): -$" + totalCost + "."), 3500);
         }
 
         private void TryShareAmmo() {
             CleanupGuards();
             if (playerMeleeActive) {
-                ShowMessage("Termina la pelea cuerpo a cuerpo antes de ceder municion.", 3000);
+                ShowMessage(L("Termina la pelea cuerpo a cuerpo antes de ceder municion.", "Finish the melee fight before sharing ammo."), 3000);
                 return;
             }
             if (!enableLimitedAmmo) {
-                ShowMessage("La municion limitada esta desactivada en el INI.", 3000);
+                ShowMessage(L("La municion limitada esta desactivada en el INI.", "Limited ammo is disabled in the INI."), 3000);
                 return;
             }
             if (activeGuards.Count == 0) {
-                ShowMessage("No tienes guardaespaldas activos a los que ceder municion.", 2500);
+                ShowMessage(L("No tienes guardaespaldas activos a los que ceder municion.", "No active bodyguards to share ammo with."), 2500);
                 return;
             }
 
@@ -3419,7 +3441,7 @@ namespace PaidBodyguardsMod {
             } catch {
             }
             if (!IsAmmoWeapon(weapon)) {
-                ShowMessage("Equipa un arma que use municion para ceder balas.", 3000);
+                ShowMessage(L("Equipa un arma que use municion para ceder balas.", "Equip a firearm to share ammo."), 3000);
                 return;
             }
 
@@ -3429,19 +3451,19 @@ namespace PaidBodyguardsMod {
             } catch {
             }
             if (playerSlot == null || !playerSlot.isPresent) {
-                ShowMessage("No tienes esa arma equipada.", 3000);
+                ShowMessage(L("No tienes esa arma equipada.", "You don't have that weapon equipped."), 3000);
                 return;
             }
 
             int playerAmmo = Math.Max(0, playerSlot.Ammo);
             if (playerAmmo <= 0) {
-                ShowMessage("No te queda municion de " + GetShortWeaponName(weapon) + ".", 3000);
+                ShowMessage(L("No te queda municion de " + GetShortWeaponName(weapon) + ".", "You have no " + GetShortWeaponName(weapon) + " ammo left."), 3000);
                 return;
             }
 
             int requested = ammoShareMax;
             if (requested < 1) {
-                ShowMessage("La cantidad de balas a ceder esta desactivada en el INI.", 3000);
+                ShowMessage(L("La cantidad de balas a ceder esta desactivada en el INI.", "Ammo sharing amount is disabled in the INI."), 3000);
                 return;
             }
 
@@ -3451,18 +3473,18 @@ namespace PaidBodyguardsMod {
                     selectedGuardIndex = 0;
                     g = activeGuards[0];
                 } else {
-                    ShowMessage("Selecciona primero al companero con " + keySelectGuard + " para cederle municion.", 3200);
+                    ShowMessage(L("Selecciona primero al companero con " + keySelectGuard + " para cederle municion.", "Select a guard first with " + keySelectGuard + " to share ammo."), 3200);
                     return;
                 }
             }
             if (!IsGuardAvailable(g)) {
-                ShowMessage("No puedes ceder municion a " + g.Contact.Name + " en este momento.", 3000);
+                ShowMessage(L("No puedes ceder municion a " + g.Contact.Name + " en este momento.", "Cannot share ammo with " + g.Contact.Name + " right now."), 3000);
                 return;
             }
 
             int guardAmmo = ReadWeaponAmmoRaw(g.Ped, weapon);
             if (guardAmmo < 0) {
-                ShowMessage(g.Contact.Name + " no tiene " + GetShortWeaponName(weapon) + ". Cambia de companero con " + keySelectGuard + " o dale el arma en Equipo > Arsenal.", 3800);
+                ShowMessage(L(g.Contact.Name + " no tiene " + GetShortWeaponName(weapon) + ". Cambia de companero con " + keySelectGuard + " o dale el arma en Equipo > Arsenal.", g.Contact.Name + " doesn't have " + GetShortWeaponName(weapon) + ". Switch guard with " + keySelectGuard + " or give it in Squad > Loadout."), 3800);
                 return;
             }
 
@@ -3470,14 +3492,14 @@ namespace PaidBodyguardsMod {
             int capacity = Math.Max(0, GetMaxAmmoForWeapon(weapon) - currentAmmo);
             int give = Math.Min(requested, Math.Min(capacity, playerAmmo));
             if (give <= 0) {
-                ShowMessage(g.Contact.Name + " ya tiene la municion llena.", 3000);
+                ShowMessage(L(g.Contact.Name + " ya tiene la municion llena.", g.Contact.Name + " already has full ammo."), 3000);
                 return;
             }
 
             try {
                 playerSlot.Ammo = playerAmmo - give;
             } catch {
-                ShowMessage("No se pudo descontar la municion del jugador.", 3000);
+                ShowMessage(L("No se pudo descontar la municion del jugador.", "Could not deduct player ammo."), 3000);
                 return;
             }
 
@@ -3499,7 +3521,7 @@ namespace PaidBodyguardsMod {
             GuardBanter(g, PickBanter(BanterAmmoLines), "GENERIC_THANKS");
 
             SaveRosterIfEnabled();
-            ShowMessage("Cediste " + give + " balas de " + GetShortWeaponName(weapon) + " a " + g.Contact.Name + " | Te quedan " + (playerAmmo - give) + ".", 4200);
+            ShowMessage(L("Cediste " + give + " balas de " + GetShortWeaponName(weapon) + " a " + g.Contact.Name + " | Te quedan " + (playerAmmo - give) + ".", "Shared " + give + " " + GetShortWeaponName(weapon) + " rounds with " + g.Contact.Name + " | Left: " + (playerAmmo - give) + "."), 4200);
         }
 
         private void PlayAmmoTransferAnim(GuardEntry g, Weapon sharedWeapon) {
@@ -3580,7 +3602,7 @@ namespace PaidBodyguardsMod {
             CleanupGuards();
             CancelMedicHeal();
             if (activeGuards.Count == 0) {
-                ShowMessage("No tienes guardaespaldas que despedir.", 2500);
+                ShowMessage(L("No tienes guardaespaldas que despedir.", "You have no bodyguards to dismiss."), 2500);
                 return;
             }
 
@@ -3593,16 +3615,16 @@ namespace PaidBodyguardsMod {
             SaveRosterIfEnabled();
 
             if (enablePersistence) {
-                ShowMessage(count + " guardia(s) en reserva. Usa " + keyCall + " o " + keyMenu + " > Agenda para llamarlos.", 3500);
+                ShowMessage(L(count + " guardia(s) en reserva. Usa " + keyCall + " o " + keyMenu + " > Agenda para llamarlos.", count + " guard(s) moved to reserve. Press " + keyCall + " or " + keyMenu + " > Roster to call them."), 3500);
             } else {
-                ShowMessage("Has despedido a " + count + " guardaespaldas.", 3000);
+                ShowMessage(L("Has despedido a " + count + " guardaespaldas.", "Dismissed " + count + " bodyguard(s)."), 3000);
             }
         }
 
         private void DismissClosestGuard() {
             CleanupGuards();
             if (activeGuards.Count == 0) {
-                ShowMessage("No tienes guardaespaldas que despedir.", 2500);
+                ShowMessage(L("No tienes guardaespaldas que despedir.", "You have no bodyguards to dismiss."), 2500);
                 return;
             }
 
@@ -3631,7 +3653,7 @@ namespace PaidBodyguardsMod {
         private void DismissSpecificGuard(int index) {
             CleanupGuards();
             if (index < 0 || index >= activeGuards.Count) {
-                ShowMessage("Ese guardia ya no esta activo.", 2500);
+                ShowMessage(L("Ese guardia ya no esta activo.", "That guard is no longer active."), 2500);
                 return;
             }
             GuardEntry g = activeGuards[index];
@@ -3653,9 +3675,9 @@ namespace PaidBodyguardsMod {
             if (selectedGuardIndex >= activeGuards.Count) selectedGuardIndex = activeGuards.Count - 1;
             if (selectedGuardIndex < 0 && activeGuards.Count > 0) selectedGuardIndex = 0;
             if (enablePersistence) {
-                ShowMessage(name + " en reserva (" + keyMenu + " > Agenda / " + keyCall + " para llamar) | Activos: " + activeGuards.Count + "/" + maxGuards, 3500);
+                ShowMessage(L(name + " en reserva (" + keyMenu + " > Agenda / " + keyCall + " para llamar) | Activos: " + activeGuards.Count + "/" + maxGuards, name + " moved to reserve (" + keyMenu + " > Roster / " + keyCall + " to call) | Active: " + activeGuards.Count + "/" + maxGuards), 3500);
             } else {
-                ShowMessage(name + " despedido | Activos: " + activeGuards.Count + "/" + maxGuards, 3000);
+                ShowMessage(L(name + " despedido | Activos: " + activeGuards.Count + "/" + maxGuards, name + " dismissed | Active: " + activeGuards.Count + "/" + maxGuards), 3000);
             }
             if (menuOpen && menuView == "guard_actions") {
                 menuView = "equipo";
@@ -3669,7 +3691,7 @@ namespace PaidBodyguardsMod {
             if (index < 0 || index >= activeGuards.Count) return;
             GuardEntry g = activeGuards[index];
             if (!Exists(g.Ped) || g.Ped.isDead || g.Downed) {
-                ShowMessage("No puedes dar orden a ese guardia ahora.", 2500);
+                ShowMessage(L("No puedes dar orden a ese guardia ahora.", "Cannot give orders to that guard right now."), 2500);
                 return;
             }
             g.IndividualHold = false;
@@ -3679,7 +3701,7 @@ namespace PaidBodyguardsMod {
                 g.Ped.Task.ClearAll();
                 g.Ped.Task.RunTo(Player.Character.Position, true);
             } catch { }
-            ShowMessage(g.Contact.Name + " va hacia ti.", 2000);
+            ShowMessage(L(g.Contact.Name + " va hacia ti.", g.Contact.Name + " is moving to you."), 2000);
             BuildMenuEntries();
         }
 
@@ -3688,7 +3710,7 @@ namespace PaidBodyguardsMod {
             if (index < 0 || index >= activeGuards.Count) return;
             GuardEntry g = activeGuards[index];
             if (!Exists(g.Ped) || g.Ped.isDead || g.Downed) {
-                ShowMessage("No puedes dar orden a ese guardia ahora.", 2500);
+                ShowMessage(L("No puedes dar orden a ese guardia ahora.", "Cannot give orders to that guard right now."), 2500);
                 return;
             }
             g.IndividualHold = true;
@@ -3696,7 +3718,7 @@ namespace PaidBodyguardsMod {
             g.IndividualTactic = TacticMode.Hold;
             ApplyTacticToGuard(g, TacticMode.Hold);
             RestoreGlobalGroupSettingsIfNotHold();
-            ShowMessage(g.Contact.Name + " mantiene esta posicion.", 2500);
+            ShowMessage(L(g.Contact.Name + " mantiene esta posicion.", g.Contact.Name + " is holding this position."), 2500);
             BuildMenuEntries();
         }
 
@@ -3705,14 +3727,14 @@ namespace PaidBodyguardsMod {
             if (index < 0 || index >= activeGuards.Count) return;
             GuardEntry g = activeGuards[index];
             if (!Exists(g.Ped) || g.Ped.isDead || g.Downed) {
-                ShowMessage("No puedes dar orden a ese guardia ahora.", 2500);
+                ShowMessage(L("No puedes dar orden a ese guardia ahora.", "Cannot give orders to that guard right now."), 2500);
                 return;
             }
             g.IndividualHold = false;
             g.HasIndividualTactic = false;
             g.IndividualTactic = currentTactic;
             ApplyTacticToGuard(g, currentTactic);
-            ShowMessage(g.Contact.Name + " vuelve a la tactica global (" + GetTacticLabel(currentTactic) + ").", 2500);
+            ShowMessage(L(g.Contact.Name + " vuelve a la tactica global (" + GetTacticLabel(currentTactic) + ").", g.Contact.Name + " returned to global tactic (" + GetTacticLabel(currentTactic) + ")."), 2500);
             BuildMenuEntries();
         }
 
@@ -3721,11 +3743,11 @@ namespace PaidBodyguardsMod {
             if (index < 0 || index >= activeGuards.Count) return;
             GuardEntry target = activeGuards[index];
             if (!Exists(target.Ped) || target.Ped.isDead || target.Downed) {
-                ShowMessage("Ese guardia no puede ser curado ahora.", 2500);
+                ShowMessage(L("Ese guardia no puede ser curado ahora.", "That guard cannot be healed right now."), 2500);
                 return;
             }
             if (target.Ped.Health >= target.Contact.MaxHealth) {
-                ShowMessage(target.Contact.Name + " ya esta al maximo de vida.", 2500);
+                ShowMessage(L(target.Contact.Name + " ya esta al maximo de vida.", target.Contact.Name + " is already at full health."), 2500);
                 return;
             }
             TryStartMedicHealForTarget(target, false);

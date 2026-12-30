@@ -18,12 +18,12 @@ namespace PaidBodyguardsMod {
         private void TryStartMedicHealForTarget(GuardEntry forcedTarget, bool isAutoEmergency) {
             CleanupGuards();
             if (reviveVictim != null) {
-                ShowMessage("Ya hay una reanimacion en curso.", 2500);
+                ShowMessage(L("Ya hay una reanimacion en curso.", "A stabilization/revive is already in progress."), 2500);
                 return;
             }
             if (healStage != HealStage.None) {
                 if (!isAutoEmergency) {
-                    ShowMessage("El medico ya esta atendiendo una curacion...", 2000);
+                    ShowMessage(L("El medico ya esta atendiendo una curacion...", "The medic is already attending a heal..."), 2000);
                 }
                 return;
             }
@@ -31,7 +31,7 @@ namespace PaidBodyguardsMod {
             if (medicCooldownMs > 0.0) {
                 if (!isAutoEmergency) {
                     int secsLeft = (int)Math.Ceiling(medicCooldownMs / 1000.0);
-                    ShowMessage("Medico preparando equipo (" + secsLeft + "s).", 2500);
+                    ShowMessage(L("Medico preparando equipo (" + secsLeft + "s).", "Medic prepping gear (" + secsLeft + "s)."), 2500);
                 }
                 return;
             }
@@ -44,7 +44,7 @@ namespace PaidBodyguardsMod {
 
             if (medics.Count == 0) {
                 if (!isAutoEmergency) {
-                    ShowMessage("No tienes medico o elite disponible para curar.", 3800);
+                    ShowMessage(L("No tienes medico o elite disponible para curar.", "No Medic or Elite available to heal."), 3800);
                 }
                 return;
             }
@@ -62,7 +62,7 @@ namespace PaidBodyguardsMod {
 
             if (!targetIsPlayer && targetGuard == null) {
                 if (!isAutoEmergency) {
-                    ShowMessage("Nadie necesita primeros auxilios ahora.", 2500);
+                    ShowMessage(L("Nadie necesita primeros auxilios ahora.", "Nobody needs first aid right now."), 2500);
                 }
                 return;
             }
@@ -96,9 +96,9 @@ namespace PaidBodyguardsMod {
             if (chosenMedic == null) {
                 if (!isAutoEmergency) {
                     if (!anyHasMedkit) {
-                        ShowMessage("Sin botiquines. Recargalos con un Reclutador en los callejones ($" + costMedkitRefill + " c/u).", 3800);
+                        ShowMessage(L("Sin botiquines. Recargalos con un Reclutador en los callejones ($" + costMedkitRefill + " c/u).", "Out of medkits. Refill them at any Recruiter ($" + costMedkitRefill + " each)."), 3800);
                     } else {
-                        ShowMessage("El medico esta demasiado lejos (max " + (int)medicMaxDistance + "m).", 3000);
+                        ShowMessage(L("El medico esta demasiado lejos (max " + (int)medicMaxDistance + "m).", "The medic is too far away (max " + (int)medicMaxDistance + "m)."), 3000);
                     }
                 }
                 return;
@@ -117,9 +117,9 @@ namespace PaidBodyguardsMod {
 
             string targetLabel = targetIsPlayer ? "ti" : targetGuard.Contact.Name;
             if (isAutoEmergency) {
-                ShowMessage("Emergencia! " + chosenMedic.Contact.Name + " viene a curarte!", 3000);
+                ShowMessage(L("Emergencia! " + chosenMedic.Contact.Name + " viene a curarte!", "Emergency! " + chosenMedic.Contact.Name + " is coming to heal you!"), 3000);
             } else {
-                ShowMessage(chosenMedic.Contact.Name + " va a atender a " + targetLabel + "...", 2500);
+                ShowMessage(L(chosenMedic.Contact.Name + " va a atender a " + targetLabel + "...", chosenMedic.Contact.Name + " is heading to heal " + targetLabel + "..."), 2500);
             }
 
             bool selfHeal = (!targetIsPlayer && chosenMedic == targetGuard);
@@ -215,7 +215,7 @@ namespace PaidBodyguardsMod {
                     return;
                 }
                 if (healStageElapsedMs >= 8000.0) {
-                    ShowMessage(healMedic.Contact.Name + " no pudo alcanzarte a tiempo.", 2500);
+                    ShowMessage(L(healMedic.Contact.Name + " no pudo alcanzarte a tiempo.", healMedic.Contact.Name + " couldn't reach you in time."), 2500);
                     CancelMedicHeal();
                     return;
                 }
@@ -364,7 +364,7 @@ namespace PaidBodyguardsMod {
                 for (int i = 0; i < activeGuards.Count; i++) {
                     if (CanDoMedical(activeGuards[i].Contact)) { hasMedic = true; break; }
                 }
-                ShowMessage(hasMedic ? "Botiquines al maximo (sin costo)." : "No tienes medico o elite activo.", 2800);
+                ShowMessage(hasMedic ? L("Botiquines al maximo (sin costo).", "Medkits already full (no charge).") : L("No tienes medico o elite activo.", "No active Medic or Elite."), 2800);
                 return;
             }
 
@@ -381,15 +381,15 @@ namespace PaidBodyguardsMod {
             }
 
             if (bought == 0) {
-                ShowMessage("Dinero insuficiente ($" + costMedkitRefill + " por botiquin).", 3200);
+                ShowMessage(L("Dinero insuficiente ($" + costMedkitRefill + " por botiquin).", "Not enough money ($" + costMedkitRefill + " per medkit)."), 3200);
                 return;
             }
 
             SaveRosterIfEnabled();
             if (bought < totalMissing) {
-                ShowMessage("Recargados " + bought + "/" + totalMissing + " botiquines (-$" + spent + ", sin mas dinero).", 3500);
+                ShowMessage(L("Recargados " + bought + "/" + totalMissing + " botiquines (-$" + spent + ", sin mas dinero).", "Refilled " + bought + "/" + totalMissing + " medkits (-$" + spent + ", out of cash)."), 3500);
             } else {
-                ShowMessage("Recargados " + bought + " botiquin(es) (-$" + spent + ").", 3500);
+                ShowMessage(L("Recargados " + bought + " botiquin(es) (-$" + spent + ").", "Refilled " + bought + " medkit(s) (-$" + spent + ")."), 3500);
             }
         }
 
@@ -435,7 +435,7 @@ namespace PaidBodyguardsMod {
                     }
                     AdjustGuardLoyalty(g, loyaltyDeltaDowned, false);
                     GuardBanter(g, PickBanter(BanterDownedLines), "PAIN_LOW");
-                    ShowMessage(g.Contact.Name + " ha caido. Tienes " + reviveWindowSec + "s para estabilizarlo (tecla " + keyRevive + "). Quedara incapacitado 15 min.", 4500);
+                    ShowMessage(L(g.Contact.Name + " ha caido. Tienes " + reviveWindowSec + "s para estabilizarlo (tecla " + keyRevive + "). Quedara incapacitado 15 min.", g.Contact.Name + " is down! You have " + reviveWindowSec + "s to stabilize them (key " + keyRevive + "). 15 min recovery."), 4500);
                     if (g.Blip != null) {
                         try { g.Blip.Color = BlipColor.Red; } catch {
                         }
@@ -452,7 +452,7 @@ namespace PaidBodyguardsMod {
                 if (g.Downed) {
                     g.DownedRemainingMs -= deltaMs;
                     if (g.DownedRemainingMs <= 0.0) {
-                        ShowMessage(g.Contact.Name + " no pudo ser estabilizado a tiempo.", 3500);
+                        ShowMessage(L(g.Contact.Name + " no pudo ser estabilizado a tiempo.", g.Contact.Name + " could not be stabilized in time."), 3500);
                         g.Downed = false;
                         g.DownedRemainingMs = -1.0;
                         try { g.Ped.Health = -100; } catch {
@@ -511,7 +511,7 @@ namespace PaidBodyguardsMod {
                 }
             } catch {
             }
-            ShowMessage(best.Contact.Name + " va a reanimar a " + victim.Contact.Name + "...", 2500);
+            ShowMessage(L(best.Contact.Name + " va a reanimar a " + victim.Contact.Name + "...", best.Contact.Name + " is moving to stabilize " + victim.Contact.Name + "..."), 2500);
         }
 
         private Ped ReviveMoverPed() {
@@ -559,7 +559,7 @@ namespace PaidBodyguardsMod {
                     return;
                 }
                 if (reviveStageElapsedMs >= 8000.0) {
-                    ShowMessage("El reanimador no alcanzo al guardia caido.", 3500);
+                    ShowMessage(L("El reanimador no alcanzo al guardia caido.", "Rescuer couldn't reach the downed guard."), 3500);
                     CancelRevive(false);
                     return;
                 }
@@ -638,7 +638,7 @@ namespace PaidBodyguardsMod {
             if (byPlayer) {
                 AdjustContactLoyalty(c, loyaltyDeltaStabilize);
                 playerReviveCooldownMs = playerReviveCooldownSec * 1000.0;
-                ShowMessage("Estabilizaste a " + c.Name + ". Incapacitado por " + incapMinutes + " min (queda en agenda).", 4500);
+                ShowMessage(L("Estabilizaste a " + c.Name + ". Incapacitado por " + incapMinutes + " min (queda en agenda).", "Stabilized " + c.Name + ". Incapacitated for " + incapMinutes + " min (saved in roster)."), 4500);
             } else if (rescuer != null && Exists(rescuer.Ped) && !rescuer.Ped.isDead) {
                 AdjustContactLoyalty(c, loyaltyDeltaHeal);
                 if (rescuer.Contact.Medkits > 0) rescuer.Contact.Medkits--;
@@ -652,9 +652,9 @@ namespace PaidBodyguardsMod {
                 ApplyTacticToGuard(rescuer, currentTactic);
                 rescuer.Contact.HealsDone++;
                 AwardGuardXp(rescuer, xpPerStabilize);
-                ShowMessage(rescuer.Contact.Name + " estabilizo a " + c.Name + ". Incapacitado por " + incapMinutes + " min (botiquin: " + rescuer.Contact.Medkits + "/" + rescuer.Contact.MaxMedkits + ").", 5000);
+                ShowMessage(L(rescuer.Contact.Name + " estabilizo a " + c.Name + ". Incapacitado por " + incapMinutes + " min (botiquin: " + rescuer.Contact.Medkits + "/" + rescuer.Contact.MaxMedkits + ").", rescuer.Contact.Name + " stabilized " + c.Name + ". Incapacitated for " + incapMinutes + " min (medkits: " + rescuer.Contact.Medkits + "/" + rescuer.Contact.MaxMedkits + ")."), 5000);
             } else {
-                ShowMessage(c.Name + " estabilizado. Incapacitado por " + incapMinutes + " min.", 4000);
+                ShowMessage(L(c.Name + " estabilizado. Incapacitado por " + incapMinutes + " min.", c.Name + " stabilized. Incapacitated for " + incapMinutes + " min."), 4000);
             }
 
             SaveRosterIfEnabled();
@@ -680,7 +680,7 @@ namespace PaidBodyguardsMod {
                 try { Player.Character.Task.ClearAll(); } catch {
                 }
             }
-            if (showMessage) ShowMessage("Reanimacion cancelada.", 2500);
+            if (showMessage) ShowMessage(L("Reanimacion cancelada.", "Stabilization canceled."), 2500);
         }
 
         private void ResetReviveState() {
@@ -695,16 +695,16 @@ namespace PaidBodyguardsMod {
         private void TryPlayerRevive() {
             CleanupGuards();
             if (reviveVictim != null && reviveByPlayer) {
-                ShowMessage("Ya estas estabilizando a " + reviveVictim.Contact.Name + "...", 2000);
+                ShowMessage(L("Ya estas estabilizando a " + reviveVictim.Contact.Name + "...", "Already stabilizing " + reviveVictim.Contact.Name + "..."), 2000);
                 return;
             }
             if (playerReviveCooldownMs > 0.0) {
                 int secs = (int)Math.Ceiling(playerReviveCooldownMs / 1000.0);
-                ShowMessage("Debes esperar " + secs + "s para la proxima estabilizacion.", 2500);
+                ShowMessage(L("Debes esperar " + secs + "s para la proxima estabilizacion.", "Wait " + secs + "s before next stabilization."), 2500);
                 return;
             }
             if (Player.Character.isInVehicle()) {
-                ShowMessage("Sal del vehiculo para estabilizar.", 2500);
+                ShowMessage(L("Sal del vehiculo para estabilizar.", "Exit the vehicle to stabilize."), 2500);
                 return;
             }
 
@@ -721,7 +721,7 @@ namespace PaidBodyguardsMod {
                 }
             }
             if (target == null) {
-                ShowMessage("Acercate a un guardia caido (max " + maxDist.ToString("0.0") + " m).", 2500);
+                ShowMessage(L("Acercate a un guardia caido (max " + maxDist.ToString("0.0") + " m).", "Get closer to a downed guard (max " + maxDist.ToString("0.0") + " m)."), 2500);
                 return;
             }
 
@@ -743,7 +743,7 @@ namespace PaidBodyguardsMod {
                 Player.Character.Task.TurnTo(target.Ped);
             } catch { }
             PlayReviveClip(Player.Character, reviveCprInClip);
-            ShowMessage("Estabilizando a " + target.Contact.Name + "...", 2500);
+            ShowMessage(L("Estabilizando a " + target.Contact.Name + "...", "Stabilizing " + target.Contact.Name + "..."), 2500);
         }
 
 
@@ -751,14 +751,14 @@ namespace PaidBodyguardsMod {
         private void TryHealSquad() {
             CleanupGuards();
             if (activeGuards.Count == 0) {
-                ShowMessage("No tienes guardaespaldas activos.", 2500);
+                ShowMessage(L("No tienes guardaespaldas activos.", "No active bodyguards."), 2500);
                 return;
             }
 
             // Solo Medicos y Elites pueden curar.
             List<GuardEntry> medics = GetAvailableMedicsWithMedkits();
             if (medics.Count == 0) {
-                ShowMessage("No tienes medico o elite con botiquines disponible para curar.", 3500);
+                ShowMessage(L("No tienes medico o elite con botiquines disponible para curar.", "No Medic or Elite with medkits available to heal."), 3500);
                 return;
             }
 
@@ -774,7 +774,7 @@ namespace PaidBodyguardsMod {
             }
 
             if (injured.Count == 0) {
-                ShowMessage("Todo tu equipo esta al maximo (sin costo).", 2500);
+                ShowMessage(L("Todo tu equipo esta al maximo (sin costo).", "Your whole squad is at full health (no charge)."), 2500);
                 return;
             }
 
@@ -812,11 +812,11 @@ namespace PaidBodyguardsMod {
             }
 
             if (healed == 0) {
-                ShowMessage("No se pudo curar (dinero o botiquines insuficientes).", 3500);
+                ShowMessage(L("No se pudo curar (dinero o botiquines insuficientes).", "Could not heal (insufficient cash or medkits)."), 3500);
             } else if (healed < injured.Count) {
-                ShowMessage("Curados " + healed + "/" + injured.Count + " heridos (-$" + totalSpent + ", botiquines limitados/dinero).", 3500);
+                ShowMessage(L("Curados " + healed + "/" + injured.Count + " heridos (-$" + totalSpent + ", botiquines limitados/dinero).", "Healed " + healed + "/" + injured.Count + " wounded (-$" + totalSpent + ", limited medkits/cash)."), 3500);
             } else {
-                ShowMessage("Equipo curado (" + healed + " guardias, -$" + totalSpent + ").", 3500);
+                ShowMessage(L("Equipo curado (" + healed + " guardias, -$" + totalSpent + ").", "Squad healed (" + healed + " guards, -$" + totalSpent + ")."), 3500);
             }
         }
 

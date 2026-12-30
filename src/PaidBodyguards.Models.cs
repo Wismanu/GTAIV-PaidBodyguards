@@ -982,10 +982,14 @@ namespace PaidBodyguardsMod {
             if (esPool == BanterRegroupLines) return BanterRegroupLinesEn;
             if (esPool == BanterEscortCarLines) return BanterEscortCarLinesEn;
             if (esPool == BanterMechanicRepairStartLines) return BanterMechanicRepairStartLinesEn;
+            if (esPool == BanterMechanicBikeRepairStartLines) return BanterMechanicBikeRepairStartLinesEn;
             if (esPool == BanterMechanicRepairDoneLines) return BanterMechanicRepairDoneLinesEn;
             if (esPool == BanterVehicleDeliveryLines) return BanterVehicleDeliveryLinesEn;
+            if (esPool == BanterBikeDeliveryLines) return BanterBikeDeliveryLinesEn;
             if (esPool == BanterMechanicPurchaseDeliveryLines) return BanterMechanicPurchaseDeliveryLinesEn;
+            if (esPool == BanterMechanicBikePurchaseDeliveryLines) return BanterMechanicBikePurchaseDeliveryLinesEn;
             if (esPool == BanterMechanicExternalDeliveryLines) return BanterMechanicExternalDeliveryLinesEn;
+            if (esPool == BanterMechanicBikeExternalDeliveryLines) return BanterMechanicBikeExternalDeliveryLinesEn;
             if (esPool == RecruiterSaleLines) return RecruiterSaleLinesEn;
             return esPool;
         }
@@ -1071,6 +1075,8 @@ namespace PaidBodyguardsMod {
             public Vehicle Vehicle;
             public Ped Driver;
             public GuardContact DriverContact;
+            public List<Ped> Passengers = new List<Ped>();
+            public List<GuardContact> PassengerContacts = new List<GuardContact>();
             public bool IsExternalMechanic;
             public Blip Blip;
             public Vector3 TargetPos;
@@ -1092,6 +1098,18 @@ namespace PaidBodyguardsMod {
             "Give me a few seconds, I'll have her purring.",
             "Got my wrench ready, fixing it up now.",
             "Let me tune this engine up, hang tight."
+        };
+        private static readonly string[] BanterMechanicBikeRepairStartLines = new string[] {
+            "Echo un ojo al motor y la cadena de la moto.",
+            "Dame unos segundos, dejo esta moto como nueva.",
+            "Traigo la llave inglesa, enseguida ruge fino.",
+            "Ajusto frenos y motor y queda lista para rodar."
+        };
+        private static readonly string[] BanterMechanicBikeRepairStartLinesEn = new string[] {
+            "Let me check the bike's engine and chain.",
+            "Give me a few seconds, I'll have this bike purring.",
+            "Got my wrench ready, tuning this bike up now.",
+            "Tightening up the engine and brakes, hang tight."
         };
         private static readonly string[] BanterMechanicRepairDoneLines = new string[] {
             "Listo jefe, motor y carroceria al cien!",
@@ -1115,6 +1133,18 @@ namespace PaidBodyguardsMod {
             "Brought your car without a scratch.",
             "Keys are in, she's all yours."
         };
+        private static readonly string[] BanterBikeDeliveryLines = new string[] {
+            "Aqui tienes tu moto, jefe.",
+            "Te traje la moto sin un rasguno.",
+            "Lista para rodar, jefe. Buen viaje.",
+            "Moto entregada y motor caliente, jefe."
+        };
+        private static readonly string[] BanterBikeDeliveryLinesEn = new string[] {
+            "Here's your bike, boss.",
+            "Brought your bike without a scratch.",
+            "Fueled up and ready to ride, boss.",
+            "Bike delivered and warmed up, boss."
+        };
         private static readonly string[] BanterMechanicPurchaseDeliveryLines = new string[] {
             "Recien salido del taller, disfrutalo jefe!",
             "Llaves puestas y deposito lleno. Cuidalo, es una joya!",
@@ -1131,17 +1161,45 @@ namespace PaidBodyguardsMod {
             "A real beauty on wheels, boss. Enjoy!",
             "Delivered spotless and ready to roll. Take it easy on the gas!"
         };
+        private static readonly string[] BanterMechanicBikePurchaseDeliveryLines = new string[] {
+            "Recien salida del taller, disfruta la moto jefe!",
+            "Deposito lleno y cadena tensada. Cuidala, es un misil!",
+            "Aqui tienes tu nueva moto, ni un rasguno!",
+            "Llaves puestas y motor fino. Dale gas con cabeza!",
+            "Frenos al cien y neumaticos nuevos. Toda tuya, jefe!",
+            "Entregada reluciente, jefe. A devorar asfalto!"
+        };
+        private static readonly string[] BanterMechanicBikePurchaseDeliveryLinesEn = new string[] {
+            "Fresh out of the shop, enjoy the bike boss!",
+            "Full tank and tight chain. Treat her right, she flies!",
+            "Here's your brand new bike, not a single scratch!",
+            "Keys in and engine purring. Take it easy on the throttle!",
+            "Fresh tires and sharp brakes. All yours, boss!",
+            "Delivered spotless, boss. Hit the road!"
+        };
         private static readonly string[] BanterMechanicExternalDeliveryLines = new string[] {
-            "Aqui tienes tu vehiculo, jefe. Buen viaje!",
+            "Aqui tienes tu coche, jefe. Buen viaje!",
             "Te lo dejo listo y en marcha. Nos vemos!",
             "Entregado sin un rasguno. Llaves puestas!",
             "Todo revisado y listo para rodar, jefe!"
         };
         private static readonly string[] BanterMechanicExternalDeliveryLinesEn = new string[] {
-            "Here's your ride, boss. Drive safe!",
+            "Here's your car, boss. Drive safe!",
             "Leaving her running and ready. Catch you later!",
             "Delivered without a scratch. Keys are inside!",
             "Checked over and ready to roll, boss!"
+        };
+        private static readonly string[] BanterMechanicBikeExternalDeliveryLines = new string[] {
+            "Aqui tienes tu moto, jefe. Buen viaje!",
+            "Te la dejo lista y en marcha. Nos vemos!",
+            "Moto entregada sin un rasguno. Llaves puestas!",
+            "Motor revisado y lista para rodar, jefe!"
+        };
+        private static readonly string[] BanterMechanicBikeExternalDeliveryLinesEn = new string[] {
+            "Here's your bike, boss. Ride safe!",
+            "Leaving her running and ready. Catch you later!",
+            "Bike delivered without a scratch. Keys are in!",
+            "Checked over and ready to ride, boss!"
         };
 
 

@@ -315,7 +315,7 @@ namespace PaidBodyguardsMod {
         }
 
         private void BuildContractSpotsRootMenuEntries() {
-            AddMenuEntry(L("< Volver a Ajustes", "< Back to Settings"), L("Volver a Ajustes del mod.", "Return to Mod Settings."), true, () => NavigateMenuTo("ajustes"));
+            AddMenuEntry(L("< Volver a Editor del mapa", "< Back to Map Editor"), L("Volver al Editor del mapa.", "Return to Map Editor."), true, () => NavigateMenuTo("ajustes_mapa"), System.Drawing.Color.FromArgb(255, 200, 212, 226));
 
             Vector3 pPos = Vector3.Zero;
             try { pPos = Player.Character.Position; } catch { }
@@ -461,7 +461,8 @@ namespace PaidBodyguardsMod {
                     ShowMessage(L("Punto actualizado a: ", "Spot updated to: ") + sp.Label, 3000);
                     NavigateMenuTo("contract_spots_list");
                 },
-                System.Drawing.Color.FromArgb(255, 130, 255, 155));
+                System.Drawing.Color.FromArgb(255, 130, 255, 155),
+                true);
 
             AddMenuEntry(
                 L("Marcar en el mapa / GPS", "Mark on map / GPS"),
@@ -525,7 +526,8 @@ namespace PaidBodyguardsMod {
                         ShowMessage(L("Entrega de coche robado (" + capturedZ + ") fijada en: ", "Stolen car drop-off (" + capturedZ + ") set to: ") + name, 3200);
                         BuildMenuEntries();
                     },
-                    hasCustom ? System.Drawing.Color.FromArgb(255, 145, 255, 175) : System.Drawing.Color.White);
+                    hasCustom ? System.Drawing.Color.FromArgb(255, 145, 255, 175) : System.Drawing.Color.White,
+                    true);
 
                 if (hasCustom) {
                     ContractSpot capturedSp = sp;

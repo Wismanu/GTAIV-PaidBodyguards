@@ -388,7 +388,7 @@ namespace PaidBodyguardsMod {
         private void MoveClosestRecruiterHere() {
             if (fixerZones.Count == 0) return;
             if (IsPlayerInInterior()) {
-                ShowMessage("Sal al exterior/callejon para colocar al Reclutador.", 3000);
+                ShowMessage(L("Sal al exterior/callejon para colocar al Reclutador.", "Go outside/alleyway to place the Recruiter."), 3000);
                 return;
             }
             Vector3 pos;
@@ -431,7 +431,7 @@ namespace PaidBodyguardsMod {
                 + pos.Z.ToString("0.0", CultureInfo.InvariantCulture) + ","
                 + heading.ToString("0.0", CultureInfo.InvariantCulture);
             PersistIniSetting("Reclutadores", closest.Id, serialized);
-            ShowMessage("Reclutador de " + closest.Id + " movido a este punto y guardado en INI.", 3500);
+            ShowMessage(L("Reclutador de " + closest.Id + " movido a este punto y guardado en INI.", closest.Id + " Recruiter moved here and saved to INI."), 3500);
         }
 
         private void SafeSetBlipName(Blip b, string name) {
@@ -932,7 +932,7 @@ namespace PaidBodyguardsMod {
             if (Player.Character.isInVehicle()) {
                 FixerZone nearInCar = FindNearestFixerZone(5.0f);
                 if (nearInCar != null) {
-                    ShowMessage("Baja del vehiculo para hablar con " + nearInCar.FixerName + ".", 2500);
+                    ShowMessage(L("Baja del vehiculo para hablar con " + nearInCar.FixerName + ".", "Exit your vehicle to talk to " + nearInCar.FixerName + "."), 2500);
                 }
                 return;
             }

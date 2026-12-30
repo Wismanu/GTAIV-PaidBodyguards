@@ -172,11 +172,10 @@ namespace PaidBodyguardsMod {
                 try {
                     if ((showVehHeadMode || (hudGuardBottomRight && inVeh)) && g.HudHeadValid && g.HudVehicle != null && g.HudVehicle.Exists()) {
                         Vector3 vp = g.HudVehicle.Position;
-                        double rad = g.HudVehicle.Heading * (Math.PI / 180.0);
-                        float fx = -(float)Math.Sin(rad);
-                        float fy = (float)Math.Cos(rad);
-                        float rx = (float)Math.Cos(rad);
-                        float ry = (float)Math.Sin(rad);
+                        float fx, fy;
+                        HeadingToForward2D(g.HudVehicle.Heading, out fx, out fy);
+                        float rx = fy;
+                        float ry = -fx;
                         Vector3 loc = g.HudHeadOffset;
                         headPos = new Vector3(
                             vp.X + (rx * loc.X) + (fx * loc.Y),
@@ -471,70 +470,7 @@ namespace PaidBodyguardsMod {
                 float innerX = panelX + MenuPadX;
                 float innerW = panelW - (MenuPadX * 2.0f);
 
-                string title = "PAID BODYGUARDS";
-                if (menuView == "agenda") title = L("PAID BODYGUARDS - AGENDA", "PAID BODYGUARDS - ROSTER");
-                else if (menuView == "agenda_slots") title = L("PAID BODYGUARDS - RANURAS DE GUARDADO", "PAID BODYGUARDS - SAVE SLOTS");
-                else if (menuView == "acciones") title = L("PAID BODYGUARDS - ORDENES Y COMBATE", "PAID BODYGUARDS - ORDERS & COMBAT");
-                else if (menuView == "vehiculos") title = L("PAID BODYGUARDS - VEHICULOS", "PAID BODYGUARDS - VEHICLES");
-                else if (menuView == "personal_vehicle") title = L("PAID BODYGUARDS - MIS VEHICULOS PERSONALES", "PAID BODYGUARDS - PERSONAL VEHICLES");
-                else if (menuView == "ajustes") title = L("PAID BODYGUARDS - AJUSTES DEL MOD", "PAID BODYGUARDS - MOD SETTINGS");
-                else if (menuView == "contract_spots_root") title = L("PAID BODYGUARDS - ZONAS DE ENCARGOS", "PAID BODYGUARDS - CONTRACT SPOTS");
-                else if (menuView == "contract_spots_list") title = L("PAID BODYGUARDS - LISTA DE ZONAS", "PAID BODYGUARDS - SPOT LIST");
-                else if (menuView == "contract_spots_item") title = L("PAID BODYGUARDS - EDITAR ZONA", "PAID BODYGUARDS - EDIT SPOT");
-                else if (menuView == "contract_spots_theft") title = L("PAID BODYGUARDS - ENTREGA ROBO VEHICULO", "PAID BODYGUARDS - THEFT DROP-OFF");
-                else if (menuView == "updates") title = L("PAID BODYGUARDS - ACTUALIZACIONES", "PAID BODYGUARDS - UPDATES");
-                else if (menuView == "info") title = L("PAID BODYGUARDS - INFO Y CONTROLES", "PAID BODYGUARDS - INFO & CONTROLS");
-                else if (menuView == "caidos") title = L("PAID BODYGUARDS - CAIDOS EN COMBATE", "PAID BODYGUARDS - FALLEN MEMORIAL");
-                else if (menuView == "fixer_main") title = L("RECLUTADOR - ", "RECRUITER - ") + (activeFixerZone != null ? activeFixerZone.FixerName.ToUpperInvariant() : L("CONTACTO", "CONTACT"));
-                else if (menuView == "fixer_hire") {
-                    string zLabel = (activeFixerZone != null ? activeFixerZone.Id.ToUpperInvariant() : L("ZONA", "ZONE"));
-                    title = L("RECLUTAMIENTO - ", "RECRUITMENT - ") + zLabel;
-                }
-                else if (menuView == "fixer_skin_group") {
-                    string rName, rExtra;
-                    int rCost, rHp, rArm, rAcc, rSal, rKits;
-                    Weapon rw1, rw2;
-                    bool rHel;
-                    GetTierPreviewStats(fixerSelectedTier, out rName, out rCost, out rHp, out rArm, out rAcc, out rSal, out rKits, out rw1, out rw2, out rHel, out rExtra);
-                    title = L("CATEGORIA - ", "CATEGORY - ") + rName.ToUpperInvariant();
-                }
-                else if (menuView == "fixer_skin") {
-                    string subTitle = "";
-                    List<SkinGroup> sGrps = GetSkinGroupsForTier(fixerSelectedTier);
-                    if (sGrps != null && sGrps.Count > 1 && fixerSelectedSkinGroupIndex >= 0 && fixerSelectedSkinGroupIndex < sGrps.Count) {
-                        subTitle = useEnglish ? sGrps[fixerSelectedSkinGroupIndex].NameEn : sGrps[fixerSelectedSkinGroupIndex].NameEs;
-                    } else {
-                        string rName, rExtra;
-                        int rCost, rHp, rArm, rAcc, rSal, rKits;
-                        Weapon rw1, rw2;
-                        bool rHel;
-                        GetTierPreviewStats(fixerSelectedTier, out rName, out rCost, out rHp, out rArm, out rAcc, out rSal, out rKits, out rw1, out rw2, out rHel, out rExtra);
-                        subTitle = rName;
-                    }
-                    title = L("APARIENCIA - ", "APPEARANCE - ") + subTitle.ToUpperInvariant();
-                }
-                else if (menuView == "fixer_supplies") title = L("RECLUTADOR - SUMINISTROS", "RECRUITER - SUPPLIES");
-                else if (menuView == "fixer_contracts") title = L("RECLUTADOR - ENCARGOS Y CONTRATOS", "RECRUITER - CONTRACTS & JOBS");
-                else if (menuView == "fixer_vehicles") {
-                    string zLabel = (activeFixerZone != null ? activeFixerZone.Id.ToUpperInvariant() : L("ZONA", "ZONE"));
-                    title = L("CONCESIONARIO - ", "DEALERSHIP - ") + zLabel;
-                }
-                else if (menuView == "fixer_guard_weapons") {
-                    string gName = (fixerSupplyGuardIndex >= 0 && fixerSupplyGuardIndex < activeGuards.Count) ? activeGuards[fixerSupplyGuardIndex].Contact.Name.ToUpperInvariant() : L("GUARDIA", "GUARD");
-                    title = L("RECLUTADOR - ARMAS PARA ", "RECRUITER - WEAPONS FOR ") + gName;
-                }
-                else if (menuView == "equipo") title = L("PAID BODYGUARDS - EQUIPO", "PAID BODYGUARDS - SQUAD");
-                else if (menuView == "guard_actions") {
-                    title = L("PAID BODYGUARDS - ORDEN INDIVIDUAL", "PAID BODYGUARDS - GUARD ORDERS");
-                    try {
-                        if (menuSelectedGuardIndex >= 0 && menuSelectedGuardIndex < activeGuards.Count) {
-                            title += " > " + activeGuards[menuSelectedGuardIndex].Contact.Name;
-                        }
-                    } catch { }
-                }
-                else if (menuView == "arsenal") title = L("PAID BODYGUARDS - ARSENAL", "PAID BODYGUARDS - LOADOUT");
-                else if (menuView == "controles") title = L("PAID BODYGUARDS - CONTROLES", "PAID BODYGUARDS - CONTROLS");
-                else if (menuView == "estado") title = L("PAID BODYGUARDS - RESUMEN", "PAID BODYGUARDS - SUMMARY");
+                string title = GetMenuTitleForCurrentView();
                 bool isDealership = (menuView == "fixer_vehicles");
                 bool isGuardShowroom = (menuView == "fixer_hire" || menuView == "fixer_skin_group" || menuView == "fixer_skin");
                 System.Drawing.Color titleColor = System.Drawing.Color.FromArgb(255, 255, 228, 115);
@@ -544,15 +480,7 @@ namespace PaidBodyguardsMod {
                 System.Drawing.Color statusColor = System.Drawing.Color.FromArgb(255, 225, 236, 248);
                 e.Graphics.DrawText(status, new System.Drawing.RectangleF(innerX, panelY + MenuStatusY, innerW, MenuStatusH), TextAlignment.Left | TextAlignment.VerticalCenter, statusColor, menuHintFont);
 
-                string help = L("Arriba/Abajo mover (1-9 salta)  |  Enter seleccionar  |  Esc/Back volver  |  F10 cerrar", "Up/Down move (1-9 jump)  |  Enter select  |  Esc/Back return  |  F10 close");
-                if (menuView == "agenda") help = L("Arriba/Abajo mover  |  Enter marcar/llamar  |  Supr borrar  |  Esc volver  |  F10 cerrar", "Up/Down move  |  Enter toggle/call  |  Del remove  |  Esc back  |  F10 close");
-                else if (menuView == "caidos") help = L("Arriba/Abajo mover  |  Supr borrar registro  |  Esc volver  |  F10 cerrar", "Up/Down move  |  Del remove entry  |  Esc back  |  F10 close");
-                else if (menuView == "contract_spots_list") help = L("Arriba/Abajo zona  |  Enter editar  |  Supr borrar slot  |  Esc volver", "Up/Down spot  |  Enter edit  |  Del remove slot  |  Esc back");
-                else if (menuView == "fixer_hire") help = L("Arriba/Abajo rol  |  Izq/Der skin  |  Tab/Espacio variante  |  Enter abrir  |  Esc volver", "Up/Down role  |  Left/Right skin  |  Tab/Space variant  |  Enter open  |  Esc back");
-                else if (menuView == "fixer_skin_group") help = L("Arriba/Abajo categoria  |  Izq/Der skin  |  Tab/Espacio variante  |  Enter ver skins  |  Esc volver", "Up/Down category  |  Left/Right skin  |  Tab/Space variant  |  Enter skins  |  Esc back");
-                else if (menuView == "fixer_skin") help = L("Arriba/Abajo apariencia  |  Tab/Espacio variante  |  Enter anadir al taxi  |  Esc volver", "Up/Down skin  |  Tab/Space variant  |  Enter add to taxi  |  Esc back");
-                else if (menuView == "fixer_vehicles") help = L("Arriba/Abajo vehiculo  |  Izq/Der pintura  |  Tab/Espacio variante  |  Enter comprar  |  Esc volver", "Up/Down vehicle  |  Left/Right paint  |  Tab/Space variant  |  Enter buy  |  Esc back");
-                else if (menuView == "fixer_guard_weapons") help = L("Arriba/Abajo arma  |  Enter comprar para este companero  |  Esc volver", "Up/Down weapon  |  Enter buy for this guard  |  Esc back");
+                string help = GetMenuHelpForCurrentView();
                 System.Drawing.Color helpColor = System.Drawing.Color.FromArgb(255, 155, 222, 255);
                 e.Graphics.DrawText(help, new System.Drawing.RectangleF(innerX, panelY + MenuHelpY, innerW, MenuHelpH), TextAlignment.Left | TextAlignment.VerticalCenter, helpColor, menuHintFont);
 
@@ -632,6 +560,95 @@ namespace PaidBodyguardsMod {
             } catch {
                 // No romper el render del juego por un error de dibujo del menu.
             }
+        }
+
+        private string GetMenuTitleForCurrentView() {
+            if (menuView == "agenda") return L("PAID BODYGUARDS - AGENDA", "PAID BODYGUARDS - ROSTER");
+            if (menuView == "agenda_slots") return L("PAID BODYGUARDS - RANURAS DE GUARDADO", "PAID BODYGUARDS - SAVE SLOTS");
+            if (menuView == "acciones") return L("PAID BODYGUARDS - ORDENES Y COMBATE", "PAID BODYGUARDS - ORDERS & COMBAT");
+            if (menuView == "vehiculos") return L("PAID BODYGUARDS - VEHICULOS", "PAID BODYGUARDS - VEHICLES");
+            if (menuView == "personal_vehicle") return L("PAID BODYGUARDS - MIS VEHICULOS PERSONALES", "PAID BODYGUARDS - PERSONAL VEHICLES");
+            if (menuView == "personal_vehicle_delivery") {
+                PersonalVehicleData dpv = GetPersonalSlot(pendingDeliverySlot);
+                string dName = (dpv != null && !string.IsNullOrEmpty(dpv.DisplayName)) ? dpv.DisplayName.ToUpperInvariant() : L("VEHICULO", "VEHICLE");
+                return L("ENTREGA - ", "DELIVERY - ") + dName;
+            }
+            if (menuView == "ajustes") return L("PAID BODYGUARDS - AJUSTES DEL MOD", "PAID BODYGUARDS - MOD SETTINGS");
+            if (menuView == "ajustes_hud") return L("PAID BODYGUARDS - HUD Y DIALOGOS", "PAID BODYGUARDS - HUD & DIALOGUES");
+            if (menuView == "ajustes_ia") return L("PAID BODYGUARDS - COMBATE Y ESCOLTA IA", "PAID BODYGUARDS - COMBAT & ESCORT AI");
+            if (menuView == "ajustes_mapa") return L("PAID BODYGUARDS - EDITOR DEL MAPA", "PAID BODYGUARDS - MAP EDITOR");
+            if (menuView == "contract_spots_root") return L("PAID BODYGUARDS - ZONAS DE ENCARGOS", "PAID BODYGUARDS - CONTRACT SPOTS");
+            if (menuView == "contract_spots_list") return L("PAID BODYGUARDS - LISTA DE ZONAS", "PAID BODYGUARDS - SPOT LIST");
+            if (menuView == "contract_spots_item") return L("PAID BODYGUARDS - EDITAR ZONA", "PAID BODYGUARDS - EDIT SPOT");
+            if (menuView == "contract_spots_theft") return L("PAID BODYGUARDS - ENTREGA ROBO VEHICULO", "PAID BODYGUARDS - THEFT DROP-OFF");
+            if (menuView == "updates") return L("PAID BODYGUARDS - ACTUALIZACIONES", "PAID BODYGUARDS - UPDATES");
+            if (menuView == "info") return L("PAID BODYGUARDS - INFO Y CONTROLES", "PAID BODYGUARDS - INFO & CONTROLS");
+            if (menuView == "caidos") return L("PAID BODYGUARDS - CAIDOS EN COMBATE", "PAID BODYGUARDS - FALLEN MEMORIAL");
+            if (menuView == "fixer_main") return L("RECLUTADOR - ", "RECRUITER - ") + (activeFixerZone != null ? activeFixerZone.FixerName.ToUpperInvariant() : L("CONTACTO", "CONTACT"));
+            if (menuView == "fixer_hire") {
+                string zLabel = (activeFixerZone != null ? activeFixerZone.Id.ToUpperInvariant() : L("ZONA", "ZONE"));
+                return L("RECLUTAMIENTO - ", "RECRUITMENT - ") + zLabel;
+            }
+            if (menuView == "fixer_skin_group") {
+                string rName, rExtra;
+                int rCost, rHp, rArm, rAcc, rSal, rKits;
+                Weapon rw1, rw2;
+                bool rHel;
+                GetTierPreviewStats(fixerSelectedTier, out rName, out rCost, out rHp, out rArm, out rAcc, out rSal, out rKits, out rw1, out rw2, out rHel, out rExtra);
+                return L("CATEGORIA - ", "CATEGORY - ") + rName.ToUpperInvariant();
+            }
+            if (menuView == "fixer_skin") {
+                string subTitle = "";
+                List<SkinGroup> sGrps = GetSkinGroupsForTier(fixerSelectedTier);
+                if (sGrps != null && sGrps.Count > 1 && fixerSelectedSkinGroupIndex >= 0 && fixerSelectedSkinGroupIndex < sGrps.Count) {
+                    subTitle = useEnglish ? sGrps[fixerSelectedSkinGroupIndex].NameEn : sGrps[fixerSelectedSkinGroupIndex].NameEs;
+                } else {
+                    string rName, rExtra;
+                    int rCost, rHp, rArm, rAcc, rSal, rKits;
+                    Weapon rw1, rw2;
+                    bool rHel;
+                    GetTierPreviewStats(fixerSelectedTier, out rName, out rCost, out rHp, out rArm, out rAcc, out rSal, out rKits, out rw1, out rw2, out rHel, out rExtra);
+                    subTitle = rName;
+                }
+                return L("APARIENCIA - ", "APPEARANCE - ") + subTitle.ToUpperInvariant();
+            }
+            if (menuView == "fixer_supplies") return L("RECLUTADOR - SUMINISTROS", "RECRUITER - SUPPLIES");
+            if (menuView == "fixer_contracts") return L("RECLUTADOR - ENCARGOS Y CONTRATOS", "RECRUITER - CONTRACTS & JOBS");
+            if (menuView == "fixer_vehicles") {
+                string zLabel = (activeFixerZone != null ? activeFixerZone.Id.ToUpperInvariant() : L("ZONA", "ZONE"));
+                return L("CONCESIONARIO - ", "DEALERSHIP - ") + zLabel;
+            }
+            if (menuView == "fixer_guard_weapons") {
+                string gName = (fixerSupplyGuardIndex >= 0 && fixerSupplyGuardIndex < activeGuards.Count) ? activeGuards[fixerSupplyGuardIndex].Contact.Name.ToUpperInvariant() : L("GUARDIA", "GUARD");
+                return L("RECLUTADOR - ARMAS PARA ", "RECRUITER - WEAPONS FOR ") + gName;
+            }
+            if (menuView == "equipo") return L("PAID BODYGUARDS - EQUIPO", "PAID BODYGUARDS - SQUAD");
+            if (menuView == "guard_actions") {
+                string t = L("PAID BODYGUARDS - ORDEN INDIVIDUAL", "PAID BODYGUARDS - GUARD ORDERS");
+                try {
+                    if (menuSelectedGuardIndex >= 0 && menuSelectedGuardIndex < activeGuards.Count) {
+                        t += " > " + activeGuards[menuSelectedGuardIndex].Contact.Name;
+                    }
+                } catch { }
+                return t;
+            }
+            if (menuView == "arsenal") return L("PAID BODYGUARDS - ARSENAL", "PAID BODYGUARDS - LOADOUT");
+            if (menuView == "controles") return L("PAID BODYGUARDS - CONTROLES", "PAID BODYGUARDS - CONTROLS");
+            if (menuView == "estado") return L("PAID BODYGUARDS - RESUMEN", "PAID BODYGUARDS - SUMMARY");
+            return "PAID BODYGUARDS";
+        }
+
+        private string GetMenuHelpForCurrentView() {
+            if (menuView == "agenda") return L("Arriba/Abajo mover  |  Enter marcar/llamar  |  Supr borrar  |  Esc volver  |  F10 cerrar", "Up/Down move  |  Enter toggle/call  |  Del remove  |  Esc back  |  F10 close");
+            if (menuView == "personal_vehicle_delivery") return L("Arriba/Abajo mover  |  Enter marcar/pedir entrega  |  Esc volver  |  F10 cerrar", "Up/Down move  |  Enter toggle/request delivery  |  Esc back  |  F10 close");
+            if (menuView == "caidos") return L("Arriba/Abajo mover  |  Supr borrar registro  |  Esc volver  |  F10 cerrar", "Up/Down move  |  Del remove entry  |  Esc back  |  F10 close");
+            if (menuView == "contract_spots_list") return L("Arriba/Abajo zona  |  Enter editar  |  Supr borrar slot  |  Esc volver", "Up/Down spot  |  Enter edit  |  Del remove slot  |  Esc back");
+            if (menuView == "fixer_hire") return L("Arriba/Abajo rol  |  Izq/Der skin  |  Tab/Espacio variante  |  Enter abrir  |  Esc volver", "Up/Down role  |  Left/Right skin  |  Tab/Space variant  |  Enter open  |  Esc back");
+            if (menuView == "fixer_skin_group") return L("Arriba/Abajo categoria  |  Izq/Der skin  |  Tab/Espacio variante  |  Enter ver skins  |  Esc volver", "Up/Down category  |  Left/Right skin  |  Tab/Space variant  |  Enter skins  |  Esc back");
+            if (menuView == "fixer_skin") return L("Arriba/Abajo apariencia  |  Tab/Espacio variante  |  Enter anadir al taxi  |  Esc volver", "Up/Down skin  |  Tab/Space variant  |  Enter add to taxi  |  Esc back");
+            if (menuView == "fixer_vehicles") return L("Arriba/Abajo vehiculo  |  Izq/Der pintura  |  Tab/Espacio variante  |  Enter comprar  |  Esc volver", "Up/Down vehicle  |  Left/Right paint  |  Tab/Space variant  |  Enter buy  |  Esc back");
+            if (menuView == "fixer_guard_weapons") return L("Arriba/Abajo arma  |  Enter comprar para este companero  |  Esc volver", "Up/Down weapon  |  Enter buy for this guard  |  Esc back");
+            return L("Arriba/Abajo mover (1-9 salta)  |  Enter seleccionar  |  Esc/Back volver  |  F10 cerrar", "Up/Down move (1-9 jump)  |  Enter select  |  Esc/Back return  |  F10 close");
         }
 
         private List<string> WrapMenuTextLines(string text, int maxCharsPerLine) {
@@ -1342,7 +1359,7 @@ namespace PaidBodyguardsMod {
 
                 bool inRange = dist <= 3.8f;
                 bool hasDialogue = !string.IsNullOrEmpty(z.FloatingDialogue) && z.FloatingDialogueMs > 0.0;
-                string l1 = L("[RECLUTADOR] ", "[RECRUITER] ") + z.FixerName;
+                string l1 = z.FixerName;
                 string l2 = z.Subtitle;
                 string l3 = inRange ? (L("Pulsa [", "Press [") + keyInteractFixer + L("] para hablar", "] to talk")) : L("Acercate para contratar o comprar", "Get closer to hire, buy gear, or take jobs");
 

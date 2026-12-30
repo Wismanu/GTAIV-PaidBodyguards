@@ -13,7 +13,7 @@ namespace PaidBodyguardsMod {
 
         private int GetRemainingGuardSlots() {
             CleanupGuards();
-            int pending = pendingCallContacts.Count + recruiterCallingContacts.Count;
+            int pending = pendingCallContacts.Count + recruiterCallingContacts.Count + GetActiveVehicleDeliveryCrewCount();
             int byMax = maxGuards - (activeGuards.Count + pending);
             int byGroup = 7;
             if (currentTactic != TacticMode.Hold) {
@@ -24,7 +24,7 @@ namespace PaidBodyguardsMod {
 
         private bool HasFreeSlot() {
             CleanupGuards();
-            int pending = pendingCallContacts.Count + recruiterCallingContacts.Count;
+            int pending = pendingCallContacts.Count + recruiterCallingContacts.Count + GetActiveVehicleDeliveryCrewCount();
             int effectiveCount = activeGuards.Count + pending;
             if (effectiveCount >= maxGuards) {
                 ShowMessage(L("Equipo lleno (" + activeGuards.Count + "/" + maxGuards + "). Despide uno desde " + keyMenu + " > Equipo.", "Squad full (" + activeGuards.Count + "/" + maxGuards + "). Dismiss one via " + keyMenu + " > Squad."), 3500);
@@ -39,7 +39,7 @@ namespace PaidBodyguardsMod {
 
         private bool CanAfford(int amount) {
             if (Player.Money < amount) {
-                ShowMessage("Dinero insuficiente ($" + Player.Money + " / necesitas $" + amount + ")", 3500);
+                ShowMessage(L("Dinero insuficiente ($" + Player.Money + " / necesitas $" + amount + ")", "Not enough money ($" + Player.Money + " / need $" + amount + ")"), 3500);
                 return false;
             }
             return true;
@@ -448,7 +448,7 @@ namespace PaidBodyguardsMod {
                 if (c == null) continue;
                 if (c.IncapacitatedUntilUtcTicks > 0 && c.IncapacitatedUntilUtcTicks <= now) {
                     c.IncapacitatedUntilUtcTicks = 0;
-                    ShowMessage(c.Name + " ya esta disponible para llamar.", 3500);
+                    ShowMessage(L(c.Name + " ya esta disponible para llamar.", c.Name + " is now recovered and available to call."), 3500);
                 }
             }
         }
@@ -464,7 +464,7 @@ namespace PaidBodyguardsMod {
 
         private void ShowIncapacitatedMessage(GuardContact c) {
             if (c == null) return;
-            ShowMessage(c.Name + " esta incapacitado. Disponible en " + FormatRemaining(GetIncapacitatedRemaining(c)) + ".", 3500);
+            ShowMessage(L(c.Name + " esta incapacitado. Disponible en " + FormatRemaining(GetIncapacitatedRemaining(c)) + ".", c.Name + " is incapacitated. Available in " + FormatRemaining(GetIncapacitatedRemaining(c)) + "."), 3500);
         }
 
         private string BuildContactWeaponsText(GuardContact c) {
@@ -477,7 +477,7 @@ namespace PaidBodyguardsMod {
             List<GuardContact> res = new List<GuardContact>();
             for (int i = 0; i < roster.Count; i++) {
                 GuardContact rc = roster[i];
-                if (!IsContactActive(rc) && !pendingCallContacts.Contains(rc) && !recruiterCallingContacts.Contains(rc)) {
+                if (!IsContactActive(rc) && !pendingCallContacts.Contains(rc) && !recruiterCallingContacts.Contains(rc) && !IsContactInActiveVehicleDelivery(rc)) {
                     res.Add(rc);
                 }
             }
@@ -503,7 +503,7 @@ namespace PaidBodyguardsMod {
         private void RemoveSelectedReserveContact() {
             List<GuardContact> res = GetReserveContacts();
             if (res.Count == 0) {
-                ShowMessage("No hay contactos en reserva para borrar.", 2500);
+                ShowMessage(L("No hay contactos en reserva para borrar.", "No reserve contacts to remove."), 2500);
                 return;
             }
             if (selectedReserveIndex >= res.Count) selectedReserveIndex = 0;
@@ -511,7 +511,7 @@ namespace PaidBodyguardsMod {
             roster.Remove(c);
             SaveRosterIfEnabled();
             selectedReserveIndex = 0;
-            ShowMessage(c.Name + " eliminado de tu agenda.", 3000);
+            ShowMessage(L(c.Name + " eliminado de tu agenda.", c.Name + " removed from your roster."), 3000);
         }
 
         private void StartCallContactBatch(List<GuardContact> batch) {
@@ -738,7 +738,15 @@ namespace PaidBodyguardsMod {
                 if (minDist <= 1.0f && attempt == 0) {
                     probe = refPos;
                 } else {
-                    float radius = (minDist <= 1.0f) ? (8.0f + attempt * 5.0f) : (Math.Max(minDist + 8.0f, 42.0f) + (attempt % 5) * 9.0f);
+                    float span = Math.Max(2.0f, maxDist - minDist);
+                    float radius;
+                    if (minDist <= 1.0f) {
+                        radius = Math.Min(maxDist, 6.0f + attempt * Math.Max(2.5f, span / Math.Max(1, attempts)));
+                    } else if (maxDist < 42.0f) {
+                        radius = minDist + ((attempt % 5) / 4.0f) * (span * 0.85f);
+                    } else {
+                        radius = Math.Min(maxDist, Math.Max(minDist + 8.0f, 42.0f) + (attempt % 5) * 9.0f);
+                    }
                     double ang = (attempt * (Math.PI * 2.0 / Math.Max(4, attempts))) + (rng.NextDouble() * 0.6);
                     probe = new Vector3(
                         refPos.X + (float)(Math.Cos(ang) * radius),
@@ -975,7 +983,7 @@ namespace PaidBodyguardsMod {
                     driver.Task.DriveTo(taxi, dropOff, 24.0f, true);
                 } catch {
                     try {
-                        GTA.Native.Function.Call("TASK_CAR_DRIVE_TO_COORD", driver, taxi, dropOff.X, dropOff.Y, dropOff.Z, 24.0f, 0, 0, 1, 8.0f, -1);
+                        GTA.Native.Function.Call("TASK_CAR_DRIVE_TO_COORD", driver, taxi, dropOff.X, dropOff.Y, dropOff.Z, 24.0f, 0, 0, 1, 8.0f, -1.0f);
                     } catch { }
                 }
 
@@ -1358,6 +1366,7 @@ namespace PaidBodyguardsMod {
             roster.Clear();
             fallenRoster.Clear();
             agendaQueuedContactIds.Clear();
+            deliveryQueuedContactIds.Clear();
             contractsCompleted = 0;
             contractStreak = 0;
             personalVehicles = new PersonalVehicleData[] { new PersonalVehicleData(), new PersonalVehicleData() };
@@ -1683,6 +1692,7 @@ namespace PaidBodyguardsMod {
             roster.Clear();
             fallenRoster.Clear();
             agendaQueuedContactIds.Clear();
+            deliveryQueuedContactIds.Clear();
             contractsCompleted = 0;
             contractStreak = 0;
             personalVehicles = new PersonalVehicleData[] { new PersonalVehicleData(), new PersonalVehicleData() };

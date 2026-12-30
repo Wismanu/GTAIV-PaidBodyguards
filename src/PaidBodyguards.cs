@@ -320,6 +320,8 @@ namespace PaidBodyguardsMod {
         private Vehicle[] activePersonalVehicles = new Vehicle[2];
         private Blip[] personalVehicleBlips = new Blip[2];
         private PersonalVehicleDelivery activeVehicleDelivery = null;
+        private int pendingDeliverySlot = PersonalSlotCar;
+        private List<int> deliveryQueuedContactIds = new List<int>();
         private Dictionary<string, List<VehicleCatalogItem>> fixerVehicleCatalog = new Dictionary<string, List<VehicleCatalogItem>>();
         private Dictionary<string, int> handlingValuesByModel = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         private Dictionary<string, VehicleHandlingSpecs> handlingSpecsByModel = new Dictionary<string, VehicleHandlingSpecs>(StringComparer.OrdinalIgnoreCase);
@@ -554,6 +556,35 @@ namespace PaidBodyguardsMod {
             this.PerFrameDrawing += new GTA.GraphicsEventHandler(this.OnPerFrameDrawing);
         }
 
+        protected override void Dispose(bool disposing) {
+            if (disposing) {
+                try { CloseMenu(); } catch { }
+                try { SafeDeleteBlip(previewSpotBlip); previewSpotBlip = null; } catch { }
+                try { CleanupPersonalVehicleTransientEntities(); } catch { }
+                try { if (activeContract != null) CancelActiveContract(""); } catch { }
+                try {
+                    for (int i = 0; i < fixerZones.Count; i++) {
+                        FixerZone z = fixerZones[i];
+                        if (z == null) continue;
+                        DespawnFixerZone(z);
+                        SafeDeleteBlip(z.MapBlip);
+                        z.MapBlip = null;
+                    }
+                } catch { }
+                try {
+                    for (int i = 0; i < taxiArrivals.Count; i++) {
+                        TaxiArrival ta = taxiArrivals[i];
+                        if (ta == null) continue;
+                        SafeReleasePed(ta.Driver);
+                        SafeReleaseVehicle(ta.Taxi);
+                    }
+                    taxiArrivals.Clear();
+                } catch { }
+                try { pendingCarDriveOffs.Clear(); } catch { }
+            }
+            base.Dispose(disposing);
+        }
+
         private void LoadConfig() {
             SettingsFile cfg = this.Settings;
 
@@ -561,6 +592,13 @@ namespace PaidBodyguardsMod {
             languageConfig = SafeTrim(cfg.GetValueString("Idioma", "Idioma", "auto"));
             DetectGameLanguage();
 
+            LoadKeysAndPricesConfig(cfg);
+            LoadMedicAndSalaryConfig(cfg);
+            LoadSquadAndEquipmentConfig(cfg);
+            LoadProgressionAndWorldConfig(cfg);
+        }
+
+        private void LoadKeysAndPricesConfig(SettingsFile cfg) {
             // Keys
             keyRecruit = cfg.GetValueKey("Reclutar", "Teclas", Keys.NumPad0);
             keyHireTroop = cfg.GetValueKey("ContratarTropa", "Teclas", Keys.F12);
@@ -649,7 +687,9 @@ namespace PaidBodyguardsMod {
             weaponPacks.Add(new WeaponPack(L("Escopeta de combate", "Combat Shotgun"), Weapon.Shotgun_Baretta, costShotgun));
             weaponPacks.Add(new WeaponPack(L("Rifle AK-47", "AK-47 Rifle"), Weapon.Rifle_AK47, costAK47));
             weaponPacks.Add(new WeaponPack(L("Rifle M4", "M4 Carbine"), Weapon.Rifle_M4, costM4));
+        }
 
+        private void LoadMedicAndSalaryConfig(SettingsFile cfg) {
             // Medic
             enableAutoMedicHeal = cfg.GetValueBool("CuracionAutomatica", "Medico", true);
             emergencyHealthThreshold = ClampInt(cfg.GetValueInteger("UmbralEmergencia", "Medico", 135), 110, 195);
@@ -711,7 +751,9 @@ namespace PaidBodyguardsMod {
             enablePersistence = cfg.GetValueBool("GuardarSobrevivientes", "Agenda", true);
             maxContacts = ClampInt(cfg.GetValueInteger("MaximoContactos", "Agenda", 12), 1, 50);
             autoSaveIntervalSec = ClampInt(cfg.GetValueInteger("IntervaloGuardadoSeg", "Agenda", 5), 2, 60);
+        }
 
+        private void LoadSquadAndEquipmentConfig(SettingsFile cfg) {
             // Squad
             maxGuards = ClampInt(cfg.GetValueInteger("MaximoGuardias", "Equipo", 3), 1, 7);
 
@@ -793,7 +835,7 @@ namespace PaidBodyguardsMod {
             vehicleDisciplineEnabled = cfg.GetValueBool("DisciplinaVehicular", "Equipo", true);
             banterEnabled = cfg.GetValueBool("BanterGuardias", "Equipo", true);
             maxArsenal = ClampInt(cfg.GetValueInteger("MaximoArmasGuardia", "Equipo", 4), 1, 7);
-            groupFormation = cfg.GetValueInteger("FormacionEquipo", "Equipo", -1);
+            groupFormation = ClampInt(cfg.GetValueInteger("FormacionEquipo", "Equipo", -1), -1, 2);
             groupFormationSpacing = cfg.GetValueFloat("EspaciadoFormacion", "Equipo", 3.0f);
             enableAutoRegroup = cfg.GetValueBool("AutoReagruparRezagados", "Equipo", true);
             autoRegroupDistance = ClampFloat(cfg.GetValueFloat("DistanciaAutoReagrupe", "Equipo", 260.0f), 60.0f, 500.0f);
@@ -805,7 +847,9 @@ namespace PaidBodyguardsMod {
             guardHudMaxDistance = ClampFloat(cfg.GetValueFloat("DistanciaInfoGuardias", "Equipo", 35.0f), 5.0f, 120.0f);
 
             showStartupHelp = cfg.GetValueBool("MostrarAyudaAlIniciar", "Equipo", true);
+        }
 
+        private void LoadProgressionAndWorldConfig(SettingsFile cfg) {
             // Niveles y XP
             enableLevels = cfg.GetValueBool("ActivarNiveles", "Niveles", true);
             maxLevel = ClampInt(cfg.GetValueInteger("NivelMaximo", "Niveles", 10), 2, 50);
@@ -890,6 +934,9 @@ namespace PaidBodyguardsMod {
                 economyWarmupMs = 0.0;
                 if (activeContract != null) CancelActiveContract("");
                 CleanupPersonalVehicleTransientEntities();
+                SafeDeleteBlip(previewSpotBlip);
+                previewSpotBlip = null;
+                pendingCarDriveOffs.Clear();
             }
             if (curPedHandle != 0) lastPlayerPedHandle = curPedHandle;
 
@@ -1235,7 +1282,7 @@ namespace PaidBodyguardsMod {
                 }
                 HandleGameplayKeyDown(key);
             } catch (Exception ex) {
-                ShowMessage("Error PaidBodyguards: " + ex.Message, 4000);
+                ShowMessage(L("Error PaidBodyguards: ", "PaidBodyguards Error: ") + ex.Message, 4000);
             }
         }
 
@@ -1249,10 +1296,12 @@ namespace PaidBodyguardsMod {
             else if (menuView == "fixer_guard_weapons") NavigateMenuTo("fixer_supplies");
             else if (menuView == "fixer_hire" || menuView == "fixer_supplies" || menuView == "fixer_contracts" || menuView == "fixer_vehicles") NavigateMenuTo("fixer_main");
             else if (menuView == "fixer_main") CloseMenu();
+            else if (menuView == "personal_vehicle_delivery") { deliveryQueuedContactIds.Clear(); NavigateMenuTo("personal_vehicle"); }
             else if (menuView == "personal_vehicle") NavigateMenuTo("vehiculos");
             else if (menuView == "contract_spots_item") NavigateMenuTo("contract_spots_list");
             else if (menuView == "contract_spots_list" || menuView == "contract_spots_theft") NavigateMenuTo("contract_spots_root");
-            else if (menuView == "contract_spots_root") NavigateMenuTo("ajustes");
+            else if (menuView == "contract_spots_root") NavigateMenuTo("ajustes_mapa");
+            else if (menuView == "ajustes_hud" || menuView == "ajustes_ia" || menuView == "ajustes_mapa") NavigateMenuTo("ajustes");
             else if (menuView == "updates") NavigateMenuTo(string.IsNullOrEmpty(updatesMenuReturnView) ? "ajustes" : updatesMenuReturnView);
             else if (menuView == "agenda_slots") NavigateMenuTo("agenda");
             else if (menuView == "controles" || menuView == "estado" || menuView == "caidos") NavigateMenuTo("info");
@@ -1293,7 +1342,7 @@ namespace PaidBodyguardsMod {
             else if (key == keyInteractFixer) { if (!TryDeliverActiveContract()) TryInteractWithNearbyFixer(); }
             else if (key == keyRevive) TryPlayerRevive();
             else if (key == keyRecruit || key == keyBuyAmmo || key == keyHireTroop || key == keyHireElite || key == keyBuyWeapon || key == keyCycleWeapon)
-                ShowMessage("Visita un Reclutador en el mapa (icono de persona) y pulsa " + keyInteractFixer + " para contratar o comprar.", 3200);
+                ShowMessage(L("Visita un Reclutador en el mapa (icono de persona) y pulsa " + keyInteractFixer + " para contratar o comprar.", "Visit a Recruiter on the map (person icon) and press " + keyInteractFixer + " to hire or buy."), 3200);
             else if (key == keyShareAmmo) TryShareAmmo();
             else if (key == keyMedicHeal) TryStartMedicHeal(false);
             else if (key == keyTactic) CycleTactic();
@@ -1384,10 +1433,10 @@ namespace PaidBodyguardsMod {
                     }
                 } catch { }
 
-                ShowMessage("Jugador reseteado (control restaurado).", 2000);
+                ShowMessage(L("Jugador reseteado (control restaurado).", "Player unstuck (control restored)."), 2000);
             } catch (Exception ex) {
                 try { Player.CanControlCharacter = true; } catch { }
-                ShowMessage("No se pudo desbugear: " + ex.Message, 3000);
+                ShowMessage(L("No se pudo desbugear: ", "Could not unbug player: ") + ex.Message, 3000);
             }
         }
 
@@ -1407,7 +1456,7 @@ namespace PaidBodyguardsMod {
                     g.SalaryWarningShown = true;
                     int eff = GetEffectiveSalary(g.Contact);
                     if (eff > 0) {
-                        ShowMessage("Sueldo de " + g.Contact.Name + " en 1 min: $" + eff, 3500);
+                        ShowMessage(L("Sueldo de " + g.Contact.Name + " en 1 min: $" + eff, g.Contact.Name + "'s salary due in 1 min: $" + eff), 3500);
                     }
                 }
 
@@ -1443,7 +1492,7 @@ namespace PaidBodyguardsMod {
                     AwardGuardXp(g, xpPerSalaryCycle);
                     AdjustGuardLoyalty(g, loyaltyDeltaSalary, false);
                 }
-                ShowMessage("Sueldo pagado a " + g.Contact.Name + ": -$" + effectiveSalary + ".", 3200);
+                ShowMessage(L("Sueldo pagado a " + g.Contact.Name + ": -$" + effectiveSalary + ".", "Paid salary to " + g.Contact.Name + ": -$" + effectiveSalary + "."), 3200);
                 if (IsGuardAvailable(g)) GuardBanter(g, PickBanter(BanterSalaryLines), "GENERIC_THANKS");
             } else {
                 AdjustContactLoyalty(g.Contact, -15);
@@ -1461,7 +1510,7 @@ namespace PaidBodyguardsMod {
                     activeGuards.Remove(g);
                 }
                 if (selectedGuardIndex >= activeGuards.Count) selectedGuardIndex = activeGuards.Count - 1;
-                ShowMessage(name + " se fue por falta de pago ($" + effectiveSalary + ").", 4000);
+                ShowMessage(L(name + " se fue por falta de pago ($" + effectiveSalary + ").", name + " quit due to unpaid salary ($" + effectiveSalary + ")."), 4000);
             }
         }
 
@@ -1521,9 +1570,9 @@ namespace PaidBodyguardsMod {
             // No guardar roster automaticamente (se guarda al detectar guardado del juego).
 
             if (deadCount == 1) {
-                ShowMessage(lastDeadName + " ha caido (no se guarda agenda hasta que el juego guarde) | Quedan: " + activeGuards.Count + "/" + maxGuards, 4000);
+                ShowMessage(L(lastDeadName + " ha caido (no se guarda agenda hasta que el juego guarde) | Quedan: " + activeGuards.Count + "/" + maxGuards, lastDeadName + " was KIA (roster saves on game save) | Remaining: " + activeGuards.Count + "/" + maxGuards), 4000);
             } else if (deadCount > 1) {
-                ShowMessage(deadCount + " guardaespaldas cayeron (no se guarda agenda hasta que el juego guarde) | Quedan: " + activeGuards.Count + "/" + maxGuards, 4000);
+                ShowMessage(L(deadCount + " guardaespaldas cayeron (no se guarda agenda hasta que el juego guarde) | Quedan: " + activeGuards.Count + "/" + maxGuards, deadCount + " bodyguards KIA (roster saves on game save) | Remaining: " + activeGuards.Count + "/" + maxGuards), 4000);
             }
         }
 
@@ -1630,6 +1679,56 @@ namespace PaidBodyguardsMod {
                 }
             } catch {
             }
+        }
+
+        private void SafeReleasePed(Ped p) {
+            try {
+                if (Exists(p)) {
+                    p.isRequiredForMission = false;
+                    p.NoLongerNeeded();
+                }
+            } catch {
+            }
+        }
+
+        private void SafeDeleteVehicle(Vehicle v) {
+            try {
+                if (Exists(v)) {
+                    v.isRequiredForMission = false;
+                    v.Delete();
+                }
+            } catch {
+            }
+        }
+
+        private void SafeReleaseVehicle(Vehicle v) {
+            try {
+                if (Exists(v)) {
+                    v.isRequiredForMission = false;
+                    v.NoLongerNeeded();
+                }
+            } catch {
+            }
+        }
+
+        private static void HeadingToForward2D(float headingDeg, out float fx, out float fy) {
+            double rad = headingDeg * (Math.PI / 180.0);
+            fx = -(float)Math.Sin(rad);
+            fy = (float)Math.Cos(rad);
+        }
+
+        private bool FindStreetSpawnFacingPoint(Vector3 targetPos, float minDist, float maxDist, float fallbackRadius, out Vector3 spawnPos, out float spawnHeading) {
+            if (TryFindOpenRoadNodeFacingTarget(targetPos, minDist, maxDist, true, targetPos, out spawnPos, out spawnHeading)) {
+                return true;
+            }
+            spawnPos = World.GetNextPositionOnStreet(targetPos.Around(fallbackRadius));
+            if (spawnPos == Vector3.Zero) {
+                spawnHeading = 0.0f;
+                return false;
+            }
+            spawnHeading = ComputeHeadingFromDelta(targetPos.X - spawnPos.X, targetPos.Y - spawnPos.Y);
+            if (spawnHeading < 0.0f) spawnHeading += 360.0f;
+            return true;
         }
 
         private static Model ParseModel(string raw, string fallbackName) {
